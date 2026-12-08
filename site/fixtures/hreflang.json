@@ -1,0 +1,55 @@
+{
+  "id": "hreflang",
+  "tool": "verify_hreflang_live",
+  "note": "Two offline pages. The German page does not link back to the English one.",
+  "recorded_from": "proofgate-mcp CLI v1.0.2 (MIT), offline input",
+  "arguments": {
+    "pages": [
+      {
+        "url": "https://northwind.example/en/",
+        "html": "<!doctype html><html lang=\"en\"><head><title>Northwind</title><link rel=\"alternate\" hreflang=\"en\" href=\"https://northwind.example/en/\"><link rel=\"alternate\" hreflang=\"de\" href=\"https://northwind.example/de/\"></head><body><h1>Northwind</h1></body></html>"
+      },
+      {
+        "url": "https://northwind.example/de/",
+        "html": "<!doctype html><html lang=\"de\"><head><title>Northwind</title><link rel=\"alternate\" hreflang=\"de\" href=\"https://northwind.example/de/\"></head><body><h1>Northwind</h1></body></html>"
+      }
+    ],
+    "timestamp_utc": "2026-12-08T00:20:00.000Z"
+  },
+  "receipt": {
+    "schema_version": "proofgate_receipt_v1",
+    "tool": "verify_hreflang_live",
+    "timestamp_utc": "2026-12-08T00:20:00.000Z",
+    "target_hash": "6cf437826c30889db62237b828a2316940cf2cd52a7c2e8927674999fc8cc8c4",
+    "status": "fail",
+    "summary": "Hreflang cluster preflight across 2 page(s) produced 1 error(s).",
+    "findings": [
+      {
+        "id": "HREFLANG_MISSING_RECIPROCAL:https://northwind.example/en/->https://northwind.example/de/",
+        "severity": "error",
+        "locator": "https://northwind.example/de/",
+        "message": "Missing reciprocal hreflang return link from 'https://northwind.example/de/' back to 'https://northwind.example/en/'.",
+        "remediation": "Add a matching <link rel=\"alternate\" hreflang=\"...\" href=\"https://northwind.example/en/\"> tag to 'https://northwind.example/de/'."
+      },
+      {
+        "id": "HREFLANG_MISSING_X_DEFAULT",
+        "severity": "info",
+        "locator": "cluster",
+        "message": "Cluster does not declare an optional 'x-default' fallback alternate link.",
+        "remediation": "Consider adding <link rel=\"alternate\" hreflang=\"x-default\" href=\"...\"> for unmatched language/region users."
+      }
+    ],
+    "diff_vs_baseline": null,
+    "not_tested": [
+      {
+        "item": "HTTP Link header and XML sitemap hreflang annotations",
+        "reason": "Only HTML <head> <link rel=\"alternate\" hreflang=\"...\"> elements are inspected."
+      },
+      {
+        "item": "Page content language and Search Console indexing",
+        "reason": "Actual body text language detection and search-engine indexing/ranking are out of scope."
+      }
+    ],
+    "receipt_sha256": "23e998e751578f6886268a3937dc9151028a8c5406bfb622a4762a707076ba97"
+  }
+}

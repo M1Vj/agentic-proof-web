@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "veriweb_verification",
+      "front_man": "verification_orchestrator",
+      "aliases": [
+        "veriweb_verification",
+        "verification_orchestrator"
+      ],
+      "url": "veriweb_verification"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

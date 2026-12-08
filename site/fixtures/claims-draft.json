@@ -1,0 +1,65 @@
+{
+  "id": "claims-draft",
+  "tool": "verify_claim_grounding",
+  "note": "Three quotes from a changelog. One of them is not in the source.",
+  "recorded_from": "https://proofgate-mcp.bjmabansag22.workers.dev/mcp (tools/call)",
+  "arguments": {
+    "sources": [
+      {
+        "id": "changelog",
+        "text": "Northwind API 2.4 ships on 14 January. Median response time fell from 61 ms to 42 ms in the public benchmark. Rate limits stay at 600 requests per minute. The legacy v1 endpoints are removed in this release."
+      }
+    ],
+    "claims": [
+      {
+        "claim_id": "claim-1",
+        "source_id": "changelog",
+        "verbatim_quote": "Median response time fell from 61 ms to 42 ms"
+      },
+      {
+        "claim_id": "claim-2",
+        "source_id": "changelog",
+        "verbatim_quote": "Rate limits stay at 600 requests per minute"
+      },
+      {
+        "claim_id": "claim-3",
+        "source_id": "changelog",
+        "verbatim_quote": "uptime of 99.99% over the last quarter"
+      }
+    ],
+    "timestamp_utc": "2026-12-08T00:00:00.000Z"
+  },
+  "receipt": {
+    "schema_version": "proofgate_receipt_v1",
+    "tool": "verify_claim_grounding",
+    "timestamp_utc": "2026-12-08T00:00:00.000Z",
+    "target_hash": "546b08bb8615af2e0d7d4c03d626d502a511b270d41758a06f63e8ba0784bdae",
+    "status": "fail",
+    "summary": "2/3 claims verified; 1 grounding finding(s) detected.",
+    "findings": [
+      {
+        "id": "FABRICATED_QUOTE:claim-3",
+        "severity": "error",
+        "locator": "claim:claim-3",
+        "message": "Verbatim quote for claim 'claim-3' was not found in source 'changelog'.",
+        "remediation": "Replace the quote with an exact substring from the source text or enable normalize_whitespace if only spacing differs."
+      }
+    ],
+    "diff_vs_baseline": null,
+    "not_tested": [
+      {
+        "item": "Semantic entailment and paraphrasing",
+        "reason": "Deterministic verbatim substring and offset verification only; semantic equivalence is not evaluated."
+      },
+      {
+        "item": "External source authenticity",
+        "reason": "Quotes are verified solely against caller-supplied source text, not fetched from external primary documents."
+      },
+      {
+        "item": "Factual truth of source documents",
+        "reason": "Source texts are treated as authoritative inputs without independent fact-checking."
+      }
+    ],
+    "receipt_sha256": "2d076f3f0eed2c450e4becb2b8d9a1781660376da479a50a70af17c3afafc13f"
+  }
+}

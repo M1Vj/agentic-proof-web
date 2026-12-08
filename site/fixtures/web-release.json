@@ -1,0 +1,96 @@
+{
+  "id": "web-release",
+  "tool": "verify_web_release",
+  "note": "An offline copy of a launch page that still carries a noindex tag and has no canonical link.",
+  "recorded_from": "proofgate-mcp CLI v1.0.2 (MIT), offline input",
+  "arguments": {
+    "html": "<!doctype html><html lang=\"en\"><head><title>Northwind API 2.4</title><meta name=\"robots\" content=\"noindex, nofollow\"></head><body><h1>Northwind API 2.4</h1><form id=\"signup\" action=\"/signup\" method=\"post\"><input name=\"email\"></form></body></html>",
+    "status_code": 200,
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "expected_canonical": "https://northwind.example/api/2-4",
+    "form_contract": {
+      "form_id": "signup",
+      "action": "/signup",
+      "method": "post",
+      "required_inputs": [
+        "email",
+        "plan"
+      ]
+    },
+    "timestamp_utc": "2026-12-08T00:15:00.000Z"
+  },
+  "receipt": {
+    "schema_version": "proofgate_receipt_v1",
+    "tool": "verify_web_release",
+    "timestamp_utc": "2026-12-08T00:15:00.000Z",
+    "target_hash": "eaa01571ddf20a776b5aab9167565fe13d4640d86ccc924dc030945c99735be1",
+    "status": "fail",
+    "summary": "Web release preflight for 'inline:html' produced 3 error(s) and 3 warning(s).",
+    "findings": [
+      {
+        "id": "CANONICAL_MISSING",
+        "severity": "error",
+        "locator": "inline:html#head",
+        "message": "No <link rel=\"canonical\"> element was found in the document.",
+        "remediation": "Add a single self-referencing or authoritative <link rel=\"canonical\" href=\"...\"> inside <head>."
+      },
+      {
+        "id": "FORM_INPUT_MISSING:plan",
+        "severity": "error",
+        "locator": "inline:html#form:signup:input:plan",
+        "message": "Required form input 'plan' was not found inside the target form.",
+        "remediation": "Add a named control (input/textarea/select) with name=\"plan\" inside the form."
+      },
+      {
+        "id": "META_ROBOTS_NOINDEX",
+        "severity": "error",
+        "locator": "inline:html#meta:robots",
+        "message": "<meta name=\"robots\"> contains indexing block directive ('noindex, nofollow').",
+        "remediation": "Remove 'noindex'/'none' from the robots meta tag for pages intended to be indexed."
+      },
+      {
+        "id": "HEADER_MISSING_CSP",
+        "severity": "warning",
+        "locator": "inline:html#header:content-security-policy",
+        "message": "Missing Content-Security-Policy (CSP) response header.",
+        "remediation": "Publish a Content-Security-Policy header restricting script, object, and frame sources."
+      },
+      {
+        "id": "HEADER_MISSING_HSTS",
+        "severity": "warning",
+        "locator": "inline:html#header:strict-transport-security",
+        "message": "Missing Strict-Transport-Security (HSTS) response header.",
+        "remediation": "Add 'Strict-Transport-Security: max-age=31536000; includeSubDomains' on HTTPS responses."
+      },
+      {
+        "id": "HEADER_MISSING_X_CONTENT_TYPE_OPTIONS",
+        "severity": "warning",
+        "locator": "inline:html#header:x-content-type-options",
+        "message": "Missing X-Content-Type-Options response header.",
+        "remediation": "Add 'X-Content-Type-Options: nosniff' to prevent MIME-type sniffing."
+      }
+    ],
+    "diff_vs_baseline": null,
+    "not_tested": [
+      {
+        "item": "robots.txt",
+        "reason": "check_robots_txt was not enabled."
+      },
+      {
+        "item": "llms.txt",
+        "reason": "check_llms_txt was not enabled."
+      },
+      {
+        "item": "Client-side JavaScript execution and hydrated DOM",
+        "reason": "Inspects static HTTP response HTML without executing browser JavaScript."
+      },
+      {
+        "item": "Live form submission, CSRF, TLS certificate chain, and search indexing",
+        "reason": "Read-only HTTP preflight does not submit forms, inspect TLS certificates, or query Search Console."
+      }
+    ],
+    "receipt_sha256": "c51903f04cf180498dfb75a03e843c8a6abab335c20b578c976a742b8c5080d9"
+  }
+}

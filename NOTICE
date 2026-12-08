@@ -1,0 +1,24 @@
+VeriWeb (agentic-proof-web)
+Site code, tests and recorded fixtures: MIT, see LICENSE.
+
+This repository includes third-party work under the Apache License 2.0:
+
+  site/runtime/                      the agentify-website browser runtime
+  tools/agentify-website/scripts/    its build, serve and partner-check scripts
+  tools/agentify-website/templates/  its starter templates
+  tests/helpers/scripted_model.mjs   its test helper
+
+  Source:  https://github.com/cognizant-ai-labs/agentic-web (skills/agentify-website)
+  Commit:  a631ef9a6cd86f96fba31b368b74d7c0178260b7
+  License: site/runtime/LICENSE.txt and tools/agentify-website/LICENSE
+
+These files are unchanged. tools/agentify-website/UPSTREAM.json lists the SHA-256
+of each runtime file and script, and the test suite checks them.
+
+site/site.js, site/site-actions.js, site/bridge/bridge-actions.js and
+site/veriweb_verification.hocon started from that project's templates and were
+rewritten for this site. The shared rule text in the HOCON file is kept from the
+template.
+
+The recorded receipts in site/fixtures/ were produced by ProofGate MCP
+(https://github.com/M1Vj/proofgate-mcp, MIT).

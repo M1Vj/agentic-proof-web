@@ -1,0 +1,66 @@
+{
+  "id": "claims-fixed",
+  "tool": "verify_claim_grounding",
+  "note": "The unsupported quote is replaced. Compared with the first draft, the finding shows as resolved.",
+  "recorded_from": "https://proofgate-mcp.bjmabansag22.workers.dev/mcp (tools/call)",
+  "arguments": {
+    "sources": [
+      {
+        "id": "changelog",
+        "text": "Northwind API 2.4 ships on 14 January. Median response time fell from 61 ms to 42 ms in the public benchmark. Rate limits stay at 600 requests per minute. The legacy v1 endpoints are removed in this release."
+      }
+    ],
+    "claims": [
+      {
+        "claim_id": "claim-1",
+        "source_id": "changelog",
+        "verbatim_quote": "Median response time fell from 61 ms to 42 ms"
+      },
+      {
+        "claim_id": "claim-2",
+        "source_id": "changelog",
+        "verbatim_quote": "Rate limits stay at 600 requests per minute"
+      },
+      {
+        "claim_id": "claim-3",
+        "source_id": "changelog",
+        "verbatim_quote": "The legacy v1 endpoints are removed in this release"
+      }
+    ],
+    "baseline_finding_ids": [
+      "FABRICATED_QUOTE:claim-3"
+    ],
+    "timestamp_utc": "2026-12-08T00:05:00.000Z"
+  },
+  "receipt": {
+    "schema_version": "proofgate_receipt_v1",
+    "tool": "verify_claim_grounding",
+    "timestamp_utc": "2026-12-08T00:05:00.000Z",
+    "target_hash": "aaf7f3e9f04ef85eb7d5953e32ee0d87af9b980f11d196acc9db7b7536c20013",
+    "status": "pass",
+    "summary": "All 3/3 claim quotes verified verbatim against supplied sources.",
+    "findings": [],
+    "diff_vs_baseline": {
+      "new": [],
+      "open": [],
+      "resolved": [
+        "FABRICATED_QUOTE:claim-3"
+      ]
+    },
+    "not_tested": [
+      {
+        "item": "Semantic entailment and paraphrasing",
+        "reason": "Deterministic verbatim substring and offset verification only; semantic equivalence is not evaluated."
+      },
+      {
+        "item": "External source authenticity",
+        "reason": "Quotes are verified solely against caller-supplied source text, not fetched from external primary documents."
+      },
+      {
+        "item": "Factual truth of source documents",
+        "reason": "Source texts are treated as authoritative inputs without independent fact-checking."
+      }
+    ],
+    "receipt_sha256": "5aebcb35db34ca11de68c22c3bc11576e79ea417d828b115a2c7489102f17acf"
+  }
+}

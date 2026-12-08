@@ -1,0 +1,60 @@
+{
+  "id": "email-snapshot",
+  "tool": "verify_email_auth",
+  "note": "Pasted TXT records for a domain whose DMARC policy is still set to none.",
+  "recorded_from": "https://proofgate-mcp.bjmabansag22.workers.dev/mcp (tools/call)",
+  "arguments": {
+    "domain": "northwind.example",
+    "dkim_selectors": [
+      "s1"
+    ],
+    "snapshot": {
+      "spf": [
+        "v=spf1 include:_spf.mailhost.example ~all"
+      ],
+      "dmarc": [
+        "v=DMARC1; p=none; rua=mailto:dmarc@northwind.example"
+      ],
+      "dkim": {
+        "s1": [
+          "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC7"
+        ]
+      },
+      "spf_includes": {
+        "_spf.mailhost.example": [
+          "v=spf1 ip4:192.0.2.0/24 -all"
+        ]
+      }
+    },
+    "timestamp_utc": "2026-12-08T00:10:00.000Z"
+  },
+  "receipt": {
+    "schema_version": "proofgate_receipt_v1",
+    "tool": "verify_email_auth",
+    "timestamp_utc": "2026-12-08T00:10:00.000Z",
+    "target_hash": "7a3f7560afecc9e336ad56536c06fc9c7b967f5f10d9c029cf9f539d049c8a4e",
+    "status": "pass",
+    "summary": "Email auth preflight (offline snapshot) passed for 'northwind.example' (1 warning(s)).",
+    "findings": [
+      {
+        "id": "DMARC_POLICY_NONE",
+        "severity": "warning",
+        "locator": "dns:TXT:_dmarc.northwind.example",
+        "message": "DMARC policy at '_dmarc.northwind.example' is 'p=none' (monitoring only; spoofed mail is not quarantined or rejected).",
+        "remediation": "Review aggregate reports and graduate policy to 'p=quarantine' or 'p=reject'."
+      }
+    ],
+    "diff_vs_baseline": null,
+    "not_tested": [
+      {
+        "item": "Unchecked DKIM selectors",
+        "reason": "DKIM selectors cannot be enumerated from DNS; only explicitly supplied selector(s) [s1] were checked."
+      },
+      {
+        "item": "Live SMTP message signing, SPF/DKIM alignment, and inbox placement",
+        "reason": "DNS TXT inspection cannot prove runtime SMTP signature validity, header alignment, TLS in transit, or inbox placement."
+      }
+    ],
+    "receipt_sha256": "7cd7e14f05f92244d49c358c69db4e0c11ebfbefff507a8b10d91412dafca1fb"
+  }
+}

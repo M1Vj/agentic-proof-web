@@ -1,0 +1,17 @@
+{
+  "name": "agentic-proof-web",
+  "version": "0.1.0",
+  "description": "VeriWeb: deterministic release checks with verifiable receipts, as an open agentic website (Worldwide Agentic Web MVP Profile 0.3).",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node tools/agentify-website/scripts/build_network.mjs site/veriweb_verification.hocon --manifest site/agent-manifest.json && bun run check",
+    "check": "node tools/agentify-website/scripts/build_network.mjs site/veriweb_verification.hocon --manifest site/agent-manifest.json --check",
+    "test": "bun test",
+    "test:live": "VERIWEB_LIVE=1 bun test tests/mcp-bridge.test.mjs",
+    "serve": "node tools/agentify-website/scripts/serve_site.mjs site --port 8080",
+    "check:partner": "node tools/agentify-website/scripts/check_partner.mjs https://agent-atlas-phi.vercel.app/agent_atlas",
+    "record": "bun scripts/record-fixtures.mjs"
+  }
+}

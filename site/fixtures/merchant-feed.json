@@ -1,0 +1,60 @@
+{
+  "id": "merchant-feed",
+  "tool": "verify_merchant_feed",
+  "note": "A four-row product feed with a repeated ID, a price with no currency and an http link.",
+  "recorded_from": "proofgate-mcp CLI v1.0.2 (MIT), offline input",
+  "arguments": {
+    "tsv_content": "id\ttitle\tdescription\tlink\timage_link\tavailability\tprice\nsku-1\tField notebook\tDotted, 96 pages\thttps://northwind.example/p/sku-1\thttps://northwind.example/i/sku-1.jpg\tin_stock\t12.00 USD\nsku-2\tDesk lamp\tWarm white LED\thttp://northwind.example/p/sku-2\thttps://northwind.example/i/sku-2.jpg\tin_stock\t39.00 USD\nsku-2\tDesk lamp, black\tWarm white LED\thttps://northwind.example/p/sku-2b\thttps://northwind.example/i/sku-2b.jpg\tout_of_stock\t39\nsku-4\tCable tray\tSteel, 60 cm\thttps://northwind.example/p/sku-4\thttps://northwind.example/i/sku-4.jpg\tsoon\t24.50 USD",
+    "timestamp_utc": "2026-12-08T00:25:00.000Z"
+  },
+  "receipt": {
+    "schema_version": "proofgate_receipt_v1",
+    "tool": "verify_merchant_feed",
+    "timestamp_utc": "2026-12-08T00:25:00.000Z",
+    "target_hash": "d8f4b8884426d214250aa0f97fed3fdcc17ee3f9e368b421c2d74ffebd375952",
+    "status": "fail",
+    "summary": "Merchant feed preflight across 4 product row(s) produced 4 error(s).",
+    "findings": [
+      {
+        "id": "DUPLICATE_ID:row-4:sku-2",
+        "severity": "error",
+        "locator": "row-4:id",
+        "message": "Row 4 duplicates product id 'sku-2'.",
+        "remediation": "Assign a unique product 'id' to every row in the feed."
+      },
+      {
+        "id": "INVALID_AVAILABILITY:row-5",
+        "severity": "error",
+        "locator": "row-5:availability",
+        "message": "Row 5 has unsupported availability 'soon'.",
+        "remediation": "Use one of: in_stock, out_of_stock, preorder, backorder."
+      },
+      {
+        "id": "INVALID_HTTPS_URL:row-3:link",
+        "severity": "error",
+        "locator": "row-3:link",
+        "message": "Row 3 'link' must be a valid public https:// URL (observed 'http://northwind.example/p/sku-2').",
+        "remediation": "Update 'link' to a valid public https:// URL."
+      },
+      {
+        "id": "INVALID_PRICE:row-4",
+        "severity": "error",
+        "locator": "row-4:price",
+        "message": "Row 4 has invalid price syntax '39' (expected e.g. '19.99 USD').",
+        "remediation": "Format price as a non-negative decimal followed by a space and an uppercase 3-letter ISO-4217 currency code."
+      }
+    ],
+    "diff_vs_baseline": null,
+    "not_tested": [
+      {
+        "item": "Live product URL and image accessibility",
+        "reason": "sample_head_checks was 0; no live product or image URL was fetched."
+      },
+      {
+        "item": "Image dimensions, landing-page price agreement, and Merchant Center policy approval",
+        "reason": "Static TSV preflight does not inspect image bytes, scrape storefront prices, or access Google Merchant Center account state."
+      }
+    ],
+    "receipt_sha256": "cbddeb8303f3fcd323714f3cb624307385ec4dc39ad86b9aeab1df6d097bb428"
+  }
+}

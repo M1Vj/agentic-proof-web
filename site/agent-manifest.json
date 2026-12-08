@@ -1,0 +1,96 @@
+{
+  "brand": "VeriWeb Assistant",
+  "networks": [
+    {
+      "name": "veriweb_verification",
+      "front_man": "verification_orchestrator",
+      "hocon": "./veriweb_verification.network.json",
+      "description": "Check quotes against their sources and email authentication records, and get a SHA-256 receipt you can verify yourself.",
+      "tags": [
+        "agentified-website",
+        "verification",
+        "mcp"
+      ],
+      "sample_queries": [
+        "What can this site verify, and which checks are free?",
+        "Check these quotes against this source. Source: \"Northwind API 2.4 ships on 14 January. Rate limits stay at 600 requests per minute.\" Quotes: \"Rate limits stay at 600 requests per minute\" and \"uptime of 99.99%\".",
+        "Check email authentication for northwind.example. SPF record: v=spf1 include:_spf.mailhost.example ~all. DMARC record: v=DMARC1; p=none; rua=mailto:dmarc@northwind.example.",
+        "Show me a sample web release receipt and tell me what it did not test.",
+        "Is there an agentic website that can check another site's spec conformance?",
+        "Scan the npm package left-pad for known vulnerabilities."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://agent-atlas-phi.vercel.app"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "The network calls only the partner sites in allowed_peers, each after the visitor agrees. Private context (sly_data) is never forwarded."
+  },
+  "site_services": [
+    {
+      "name": "ProofGate MCP",
+      "url": "https://proofgate-mcp.bjmabansag22.workers.dev/mcp",
+      "protocol": "mcp-streamable-http",
+      "operated_by": "this publisher",
+      "used_by": "The page's verify_claim_grounding and verify_email_auth actions, and the same two actions on the action bridge.",
+      "consent": "On this site, the visitor approves each contact, or allows the origin for the session. Through the bridge, the calling site's visitor approves contact with this site first.",
+      "credentials": "none"
+    }
+  ],
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "veriweb_verification",
+    "front_man": "verification_orchestrator",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0b5d4b"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "veriweb_verification",
+        "front_man": "verification_orchestrator",
+        "aliases": [
+          "veriweb_verification",
+          "verification_orchestrator"
+        ],
+        "url": "veriweb_verification"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_workbench_state",
+      "verify_claim_grounding",
+      "verify_email_auth",
+      "show_sample_receipt",
+      "get_receipt"
+    ]
+  }
+}

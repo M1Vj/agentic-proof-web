@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "veriweb_verification"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "veriweb_verification",
+  "front_man": "verification_orchestrator",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
+}

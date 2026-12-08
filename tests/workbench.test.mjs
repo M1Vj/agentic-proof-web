@@ -1,0 +1,297 @@
+import { describe, expect, test } from "bun:test";
+import { EXAMPLES, FREE_LIMITS, PLANNED, SAMPLE_IDS } from "../site/js/capabilities.js";
+import { McpBridge } from "../site/js/mcp-bridge.js";
+import { CallBudget, ConsentGate } from "../site/js/trust.js";
+import { Workbench } from "../site/js/workbench.js";
+import { readFixture, TEST_KEY } from "./helpers/harness.mjs";
+import { MockMcp } from "./helpers/mock_mcp.mjs";
+
+const DRAFT = EXAMPLES["claims-draft"].arguments;
+const EMAIL = EXAMPLES["email-snapshot"].arguments;
+
+function bench({ answer = "allow", mock = new MockMcp(), secrets = () => [], budget } = {}) {
+  const prompts = [];
+  const page = new Workbench({
+    bridge: new McpBridge({ url: "https://service.test/mcp", fetchImpl: mock.fetchImpl }),
+    consent: new ConsentGate({ ownOrigin: "https://veriweb.test", prompt: async (info) => { prompts.push(info); return answer; } }),
+    secrets,
+    budget,
+    loadSample: readFixture,
+    now: () => new Date("2026-12-08T09:30:00.000Z"),
+  });
+  return { page, mock, prompts };
+}
+
+const claimInput = (extra = {}) => ({
+  sources: DRAFT.sources,
+  claims: DRAFT.claims.map(({ source_id, verbatim_quote }) => ({ source_id, verbatim_quote })),
+  timestamp_utc: DRAFT.timestamp_utc,
+  ...extra,
+});
+
+const emailInput = (extra = {}) => ({
+  domain: EMAIL.domain,
+  spf: EMAIL.snapshot.spf,
+  dmarc: EMAIL.snapshot.dmarc,
+  dkim: [{ selector: "s1", records: EMAIL.snapshot.dkim.s1 }],
+  spf_includes: [{ domain: "_spf.mailhost.example", records: EMAIL.snapshot.spf_includes["_spf.mailhost.example"] }],
+  timestamp_utc: EMAIL.timestamp_utc,
+  ...extra,
+});
+
+describe("workbench: a live check", () => {
+  test("the form's input becomes the exact request the sample was recorded from", async () => {
+    const { page, mock, prompts } = bench();
+    const result = await page.verifyClaimGrounding(claimInput());
+    expect(result.ok).toBe(true);
+    expect(result.status).toBe("fail");
+    expect(result.hash_verified).toBe(true);
+    expect(result.receipt_sha256).toBe((await readFixture("claims-draft")).receipt.receipt_sha256);
+    expect(mock.requests.at(-1).params).toEqual({ name: "verify_claim_grounding", arguments: DRAFT });
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0].origin).toBe("https://service.test");
+    expect(JSON.parse(prompts[0].preview)).toEqual(DRAFT);
+    expect(page.ledger).toHaveLength(1);
+    expect(page.ledger[0].origin).toBe("live");
+  });
+
+  test("email records are sent as a snapshot, so no live DNS lookup is ever requested", async () => {
+    const { page, mock } = bench();
+    const result = await page.verifyEmailAuthSnapshot(emailInput());
+    expect(result.ok).toBe(true);
+    const sent = mock.requests.at(-1).params.arguments;
+    expect(sent).toEqual(EMAIL);
+    expect(sent.snapshot).toBeDefined();
+  });
+
+  test("a baseline receipt on the page supplies the finding IDs to compare with", async () => {
+    const { page, mock } = bench();
+    const first = await page.verifyClaimGrounding(claimInput());
+    const fixed = EXAMPLES["claims-fixed"].arguments;
+    const second = await page.verifyClaimGrounding({
+      sources: fixed.sources,
+      claims: fixed.claims.map(({ source_id, verbatim_quote }) => ({ source_id, verbatim_quote })),
+      timestamp_utc: fixed.timestamp_utc,
+      baseline_receipt_id: first.receipt_id,
+    });
+    expect(mock.requests.at(-1).params.arguments).toEqual(fixed);
+    expect(second.diff_vs_baseline).toEqual({ new: [], open: [], resolved: ["FABRICATED_QUOTE:claim-3"] });
+    expect(page.getState().receipts_on_page.map((entry) => entry.receipt_id)).toEqual([second.receipt_id, first.receipt_id]);
+  });
+
+  test("a baseline of another check, or one that is not on the page, is refused", async () => {
+    const { page, mock } = bench();
+    const email = await page.verifyEmailAuthSnapshot(emailInput());
+    const before = mock.requests.length;
+    expect((await page.verifyClaimGrounding(claimInput({ baseline_receipt_id: email.receipt_id }))).field).toBe("baseline_receipt_id");
+    expect((await page.verifyClaimGrounding(claimInput({ baseline_receipt_id: "r99" }))).field).toBe("baseline_receipt_id");
+    expect(mock.requests.length).toBe(before);
+  });
+});
+
+describe("workbench: consent and credential isolation", () => {
+  test("when the visitor declines, nothing is sent", async () => {
+    const { page, mock } = bench({ answer: "decline" });
+    const result = await page.verifyClaimGrounding(claimInput());
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/nothing was sent/);
+    expect(mock.requests).toHaveLength(0);
+    expect(page.ledger).toHaveLength(0);
+  });
+
+  test("with no consent interface, nothing is sent", async () => {
+    const mock = new MockMcp();
+    const page = new Workbench({ bridge: new McpBridge({ url: "https://service.test/mcp", fetchImpl: mock.fetchImpl }), consent: new ConsentGate() });
+    expect((await page.verifyClaimGrounding(claimInput())).ok).toBe(false);
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("input that contains the visitor's provider key is refused before the consent prompt", async () => {
+    const { page, mock, prompts } = bench({ secrets: () => [TEST_KEY] });
+    const leaky = claimInput({ sources: [{ id: "changelog", text: `debug dump: ${TEST_KEY}` }] });
+    const result = await page.verifyClaimGrounding(leaky);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/AI provider key/);
+    expect(result.reason).not.toContain(TEST_KEY);
+    expect(prompts).toHaveLength(0);
+    expect(mock.requests).toHaveLength(0);
+    const email = await page.verifyEmailAuthSnapshot(emailInput({ spf: [`v=spf1 ${TEST_KEY}`] }));
+    expect(email.ok).toBe(false);
+    expect(mock.requests).toHaveLength(0);
+  });
+
+  test("with a key in the tab, an ordinary check still sends no trace of it", async () => {
+    const { page, mock } = bench({ secrets: () => [TEST_KEY] });
+    expect((await page.verifyClaimGrounding(claimInput())).ok).toBe(true);
+    expect(mock.requests.length).toBeGreaterThan(0);
+    for (const request of mock.requests) {
+      expect(request.raw).not.toContain(TEST_KEY);
+      expect(JSON.stringify(request.headers)).not.toContain(TEST_KEY);
+      expect(request.headers.authorization).toBeUndefined();
+      expect(request.headers.cookie).toBeUndefined();
+    }
+  });
+});
+
+describe("workbench: fail closed", () => {
+  test("a receipt whose hash does not match is discarded", async () => {
+    const { page } = bench({ mock: new MockMcp({ tamper: true }) });
+    const result = await page.verifyClaimGrounding(claimInput());
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/discarded/);
+    expect(page.ledger).toHaveLength(0);
+  });
+
+  test("a check the service does not offer is not called", async () => {
+    const { page, mock } = bench({ mock: new MockMcp({ tools: ["verify_email_auth"] }) });
+    const result = await page.verifyClaimGrounding(claimInput());
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/does not offer verify_claim_grounding/);
+    expect(mock.methods).not.toContain("tools/call");
+  });
+
+  test("an unreachable service is reported, and nothing is recorded", async () => {
+    const page = new Workbench({
+      bridge: new McpBridge({ url: "https://service.test/mcp", fetchImpl: () => Promise.reject(new TypeError("fetch failed")) }),
+      consent: new ConsentGate({ prompt: async () => "allow" }),
+    });
+    const result = await page.verifyClaimGrounding(claimInput());
+    expect(result.ok).toBe(false);
+    expect(result.reason).toMatch(/Could not reach https:\/\/service\.test/);
+    expect(page.ledger).toHaveLength(0);
+  });
+
+  test("the per-minute budget stops a runaway caller before any request", async () => {
+    const { page, mock } = bench({ budget: new CallBudget({ maxCalls: 2 }) });
+    expect((await page.verifyClaimGrounding(claimInput())).ok).toBe(true);
+    expect((await page.verifyClaimGrounding(claimInput())).ok).toBe(true);
+    const calls = mock.methods.filter((method) => method === "tools/call").length;
+    const third = await page.verifyClaimGrounding(claimInput());
+    expect(third.ok).toBe(false);
+    expect(third.reason).toMatch(/2 live checks per minute/);
+    expect(mock.methods.filter((method) => method === "tools/call").length).toBe(calls);
+  });
+});
+
+describe("workbench: input limits", () => {
+  const refusals = [
+    ["no sources", { sources: [] }, "sources"],
+    ["a source with no text", { sources: [{ id: "a", text: "  " }] }, "sources"],
+    ["a repeated source id", { sources: [{ id: "a", text: "x" }, { id: "a", text: "y" }] }, "sources"],
+    ["too much source text", { sources: [{ id: "changelog", text: "x".repeat(FREE_LIMITS.maxSourceChars + 1) }] }, "sources"],
+    ["no claims", { claims: [] }, "claims"],
+    ["too many claims", { claims: Array.from({ length: FREE_LIMITS.maxClaims + 1 }, () => ({ source_id: "changelog", verbatim_quote: "q" })) }, "claims"],
+    ["an empty quote", { claims: [{ source_id: "changelog", verbatim_quote: "" }] }, "claims"],
+    ["an unknown source id", { claims: [{ source_id: "other", verbatim_quote: "q" }] }, "claims"],
+    ["a repeated claim id", { claims: [{ claim_id: "c", source_id: "changelog", verbatim_quote: "q" }, { claim_id: "c", source_id: "changelog", verbatim_quote: "r" }] }, "claims"],
+    ["a negative offset", { claims: [{ source_id: "changelog", verbatim_quote: "q", expected_offset: -1 }] }, "claims"],
+    ["a malformed timestamp", { timestamp_utc: "yesterday" }, "timestamp_utc"],
+  ];
+  for (const [label, change, field] of refusals) {
+    test(`claim grounding refuses ${label} without contacting the service`, async () => {
+      const { page, mock, prompts } = bench();
+      const result = await page.verifyClaimGrounding(claimInput(change));
+      expect(result.ok).toBe(false);
+      expect(result.field).toBe(field);
+      expect(prompts).toHaveLength(0);
+      expect(mock.requests).toHaveLength(0);
+    });
+  }
+
+  const emailRefusals = [
+    ["a missing domain", { domain: "" }, "domain"],
+    ["a URL instead of a domain", { domain: "https://example.com/path" }, "domain"],
+    ["no records at all", { spf: [], dmarc: [], dkim: [] }, "spf"],
+    ["records that are not strings", { spf: [1] }, "spf"],
+    ["too many DKIM selectors", { dkim: [1, 2, 3].map((n) => ({ selector: `s${n}`, records: ["v=DKIM1; p=abc"] })) }, "dkim"],
+    ["a bad DKIM selector", { dkim: [{ selector: "bad selector", records: [] }] }, "dkim"],
+    ["a repeated DKIM selector", { dkim: [{ selector: "s1", records: ["a"] }, { selector: "s1", records: ["b"] }] }, "dkim"],
+    ["an SPF include with no domain", { spf_includes: [{ domain: "", records: ["v=spf1 -all"] }] }, "spf_includes"],
+  ];
+  for (const [label, change, field] of emailRefusals) {
+    test(`email authentication refuses ${label} without contacting the service`, async () => {
+      const { page, mock } = bench();
+      const result = await page.verifyEmailAuthSnapshot(emailInput(change));
+      expect(result.ok).toBe(false);
+      expect(result.field).toBe(field);
+      expect(mock.requests).toHaveLength(0);
+    });
+  }
+
+  test("missing or malformed input never throws", async () => {
+    const { page } = bench();
+    for (const input of [undefined, null, {}, "text", 5]) {
+      expect((await page.verifyClaimGrounding(input)).ok).toBe(false);
+      expect((await page.verifyEmailAuthSnapshot(input)).ok).toBe(false);
+    }
+  });
+});
+
+describe("workbench: samples, pasted receipts and state", () => {
+  test("every sample loads, verifies and is labelled as a sample", async () => {
+    const { page, mock } = bench();
+    for (const id of SAMPLE_IDS) {
+      const result = await page.showSample(id);
+      expect(result.ok).toBe(true);
+      expect(result.origin).toBe("recorded sample");
+      expect(result.note).toMatch(/not a check of the visitor's own material/);
+    }
+    expect(mock.requests).toHaveLength(0);
+    expect((await page.showSample("../../etc/passwd")).ok).toBe(false);
+    expect((await page.showSample("unknown")).field).toBe("sample_id");
+  });
+
+  test("a sample whose file was altered is not shown", async () => {
+    const page = new Workbench({
+      bridge: new McpBridge({ url: "https://service.test/mcp" }),
+      consent: new ConsentGate(),
+      loadSample: async (id) => {
+        const fixture = await readFixture(id);
+        return { ...fixture, receipt: { ...fixture.receipt, status: "pass" } };
+      },
+    });
+    expect((await page.showSample("web-release")).ok).toBe(false);
+    expect(page.ledger).toHaveLength(0);
+  });
+
+  test("a pasted receipt is added only when its hash verifies", async () => {
+    const { page } = bench();
+    const { receipt } = await readFixture("merchant-feed");
+    expect((await page.importReceipt(JSON.stringify(receipt))).ok).toBe(true);
+    const forged = await page.importReceipt(JSON.stringify({ ...receipt, status: "pass" }));
+    expect(forged.ok).toBe(false);
+    expect(forged.verification.computed).not.toBe(receipt.receipt_sha256);
+    expect((await page.importReceipt("nonsense")).ok).toBe(false);
+    expect(page.ledger).toHaveLength(1);
+    expect(page.ledger[0].origin).toBe("pasted");
+  });
+
+  test("the state says plainly what runs live, what is paid and what is not connected", async () => {
+    const { page } = bench();
+    const state = page.getState();
+    expect(state.today).toBe("2026-12-08");
+    expect(state.checks.filter((check) => check.availability.startsWith("runs live")).map((check) => check.tool)).toEqual(["verify_claim_grounding", "verify_email_auth"]);
+    expect(state.checks.filter((check) => check.availability.startsWith("paid")).length).toBe(3);
+    expect(state.not_connected_yet.map((server) => server.name)).toEqual(PLANNED.map((server) => server.name));
+    expect(state.samples.map((sample) => sample.sample_id)).toEqual(SAMPLE_IDS);
+    expect(JSON.stringify(state).length).toBeLessThan(64_000);
+  });
+
+  test("the ledger keeps the newest 30 receipts and notifies listeners", async () => {
+    const { page } = bench();
+    const seen = [];
+    const stop = page.subscribe((change) => seen.push(change.focusId));
+    for (let index = 0; index < 32; index += 1) await page.showSample("hreflang");
+    expect(page.ledger).toHaveLength(30);
+    expect(page.ledger[0].id).toBe("r32");
+    expect(seen).toHaveLength(32);
+    expect(page.getReceipt("r1").ok).toBe(false);
+    expect(page.getReceipt("r32").ok).toBe(true);
+    expect(page.removeReceipt("r32").ok).toBe(true);
+    expect(page.removeReceipt("r32").ok).toBe(false);
+    stop();
+    page.clearReceipts();
+    expect(page.ledger).toHaveLength(0);
+    expect(seen).toHaveLength(33);
+  });
+});

@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; frame-src https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <title>VeriWeb · Check it before it ships. Keep the receipt.</title>
+  <meta name="description" content="Deterministic release checks that run from your browser and return a SHA-256 receipt you can recompute yourself. An open agentic website built to Worldwide Agentic Web MVP Profile 0.3.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="js/tab-vault.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#workbench">Skip to the workbench</a>
+
+  <header class="masthead">
+    <a class="brand" href="./" aria-label="VeriWeb home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5 2.2"/><path d="M10 16.5l4.2 4.2L22.5 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="brand-name">VeriWeb</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#workbench">Workbench</a>
+      <a href="#agents">Agents</a>
+      <a href="#trust">Trust boundary</a>
+      <a href="#ecosystem">Ecosystem</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">Open agentic website · MVP Profile 0.3</p>
+        <h1 id="hero-title">Check it before it ships. <span>Keep the receipt.</span></h1>
+        <p class="lede">VeriWeb runs deterministic release checks from your browser and hands back a SHA-256 receipt you can recompute yourself. Use the workbench with no account and no API key, or bring your own model key and let a four-agent network run the checks for you.</p>
+        <p class="actions">
+          <a class="button" href="#workbench">Open the workbench</a>
+          <a class="button quiet" href="#agents">Talk to the agents</a>
+        </p>
+        <ul class="facts">
+          <li><strong>No backend of its own.</strong> Static files, served from a free host.</li>
+          <li><strong>No key for the workbench.</strong> Two checks run live, free.</li>
+          <li><strong>Your key stays in this tab.</strong> It goes to the model router you pick, and nowhere else.</li>
+        </ul>
+      </div>
+      <aside class="hero-receipt" aria-label="Latest receipt on this page">
+        <div id="hero-receipt" class="slip"><p class="muted">Loading a sample receipt…</p></div>
+      </aside>
+    </section>
+
+    <section id="workbench" class="band" aria-labelledby="workbench-title">
+      <header class="section-head">
+        <p class="section-no">01</p>
+        <div>
+          <h2 id="workbench-title">Workbench</h2>
+          <p>Two checks run live against the ProofGate MCP endpoint, free, after you approve the request. Three more are paid checks, so this page shows recorded receipts for those. Nothing here needs an API key.</p>
+        </div>
+      </header>
+
+      <div class="bench">
+        <div class="bench-forms">
+          <div class="tabs" role="tablist" aria-label="Checks">
+            <button role="tab" id="tab-claims" aria-controls="panel-claims" aria-selected="true">Claim grounding</button>
+            <button role="tab" id="tab-email" aria-controls="panel-email" aria-selected="false" tabindex="-1">Email auth</button>
+            <button role="tab" id="tab-samples" aria-controls="panel-samples" aria-selected="false" tabindex="-1">Samples</button>
+            <button role="tab" id="tab-verify" aria-controls="panel-verify" aria-selected="false" tabindex="-1">Verify a receipt</button>
+          </div>
+
+          <form id="panel-claims" class="panel" role="tabpanel" aria-labelledby="tab-claims" novalidate>
+            <p class="panel-note">Checks that each quote appears word for word in the source you paste. It finds exact wording only: it does not judge whether a claim is true.</p>
+            <p class="examples">Try one: <button type="button" class="link" data-example="claims-draft">release notes, first draft</button> · <button type="button" class="link" data-example="claims-fixed">corrected draft</button></p>
+            <label for="claim-source">Source text <span class="counter" id="claim-source-count"></span></label>
+            <textarea id="claim-source" rows="6" spellcheck="false" placeholder="Paste the text the quotes should come from."></textarea>
+            <fieldset>
+              <legend>Quotes to find <span class="counter" id="claim-count"></span></legend>
+              <ol id="claim-rows" class="rows"></ol>
+              <button type="button" id="claim-add" class="quiet small">Add a quote</button>
+            </fieldset>
+            <label for="claim-baseline">Compare with an earlier receipt</label>
+            <select id="claim-baseline"></select>
+            <details class="options">
+              <summary>Reproducibility options</summary>
+              <label for="claim-source-id">Source ID</label>
+              <input id="claim-source-id" type="text" value="source" maxlength="64" spellcheck="false">
+              <label for="claim-timestamp">Pinned timestamp (UTC)</label>
+              <input id="claim-timestamp" type="text" placeholder="2026-12-08T00:00:00.000Z" spellcheck="false" aria-describedby="claim-timestamp-help">
+              <p class="help" id="claim-timestamp-help">With the same input and the same timestamp, the receipt hash is the same every time.</p>
+              <label class="check"><input id="claim-normalize" type="checkbox"> Treat runs of whitespace as one space</label>
+            </details>
+            <p class="submit"><button type="submit">Run the check</button> <span class="form-status" role="status" aria-live="polite"></span></p>
+          </form>
+
+          <form id="panel-email" class="panel" role="tabpanel" aria-labelledby="tab-email" hidden novalidate>
+            <p class="panel-note">Checks SPF, DMARC and DKIM from the DNS TXT records you paste. This page never looks anything up: a live DNS lookup is a paid check.</p>
+            <p class="examples">Try one: <button type="button" class="link" data-example="email-snapshot">a sending domain before launch</button></p>
+            <label for="email-domain">Sending domain</label>
+            <input id="email-domain" type="text" placeholder="example.com" autocomplete="off" spellcheck="false">
+            <label for="email-spf">SPF record <span class="counter">TXT at the domain, one per line</span></label>
+            <textarea id="email-spf" rows="2" spellcheck="false" placeholder="v=spf1 include:_spf.example.net ~all"></textarea>
+            <label for="email-dmarc">DMARC record <span class="counter">TXT at _dmarc.domain</span></label>
+            <textarea id="email-dmarc" rows="2" spellcheck="false" placeholder="v=DMARC1; p=quarantine; rua=mailto:dmarc@example.com"></textarea>
+            <fieldset>
+              <legend>DKIM keys <span class="counter">up to 2 selectors</span></legend>
+              <div class="pair">
+                <label class="sr-only" for="email-dkim-selector-1">First DKIM selector</label>
+                <input id="email-dkim-selector-1" type="text" placeholder="selector" spellcheck="false">
+                <label class="sr-only" for="email-dkim-record-1">First DKIM record</label>
+                <input id="email-dkim-record-1" type="text" placeholder="v=DKIM1; k=rsa; p=…" spellcheck="false">
+              </div>
+              <div class="pair">
+                <label class="sr-only" for="email-dkim-selector-2">Second DKIM selector</label>
+                <input id="email-dkim-selector-2" type="text" placeholder="selector" spellcheck="false">
+                <label class="sr-only" for="email-dkim-record-2">Second DKIM record</label>
+                <input id="email-dkim-record-2" type="text" placeholder="v=DKIM1; k=rsa; p=…" spellcheck="false">
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>One SPF include <span class="counter">optional</span></legend>
+              <div class="pair">
+                <label class="sr-only" for="email-include-domain">Included domain</label>
+                <input id="email-include-domain" type="text" placeholder="_spf.example.net" spellcheck="false">
+                <label class="sr-only" for="email-include-record">Included domain's SPF record</label>
+                <input id="email-include-record" type="text" placeholder="v=spf1 ip4:192.0.2.0/24 -all" spellcheck="false">
+              </div>
+            </fieldset>
+            <label for="email-baseline">Compare with an earlier receipt</label>
+            <select id="email-baseline"></select>
+            <details class="options">
+              <summary>Reproducibility options</summary>
+              <label for="email-timestamp">Pinned timestamp (UTC)</label>
+              <input id="email-timestamp" type="text" placeholder="2026-12-08T00:00:00.000Z" spellcheck="false">
+            </details>
+            <p class="submit"><button type="submit">Run the check</button> <span class="form-status" role="status" aria-live="polite"></span></p>
+          </form>
+
+          <div id="panel-samples" class="panel" role="tabpanel" aria-labelledby="tab-samples" hidden>
+            <p class="panel-note">Receipts recorded from the hosted endpoint and from the open-source ProofGate CLI. They load from this site, contact nobody, and are verified against their hash before they are shown.</p>
+            <ul id="sample-list" class="samples"></ul>
+            <p class="form-status" id="sample-status" role="status" aria-live="polite"></p>
+          </div>
+
+          <form id="panel-verify" class="panel" role="tabpanel" aria-labelledby="tab-verify" hidden novalidate>
+            <p class="panel-note">Paste any <code>proofgate_receipt_v1</code> JSON. The page rebuilds its canonical form and recomputes the SHA-256 in your browser. Nothing is sent anywhere.</p>
+            <label for="verify-text">Receipt JSON</label>
+            <textarea id="verify-text" rows="9" spellcheck="false" placeholder='{"schema_version":"proofgate_receipt_v1", …}'></textarea>
+            <p class="submit"><button type="submit">Verify the hash</button> <span class="form-status" role="status" aria-live="polite"></span></p>
+          </form>
+        </div>
+
+        <div class="bench-ledger">
+          <div class="ledger-head">
+            <h3 id="ledger-title">Receipt ledger</h3>
+            <button type="button" id="ledger-clear" class="link" hidden>Clear</button>
+          </div>
+          <ol id="ledger" class="ledger" aria-labelledby="ledger-title"></ol>
+          <p id="ledger-empty" class="muted">No receipts yet. Run a check or open a sample.</p>
+          <article id="inspector" class="slip inspector" tabindex="-1" hidden></article>
+        </div>
+      </div>
+
+      <details class="wire">
+        <summary>MCP wire log <span class="counter" id="wire-count">0 messages</span></summary>
+        <p class="help">Every JSON-RPC message this page sends to the verification service, with the names of the request headers. There is no Authorization header to show: the page has none to send.</p>
+        <ol id="wire-log" class="log"></ol>
+      </details>
+    </section>
+
+    <section id="agents" class="band" aria-labelledby="agents-title">
+      <header class="section-head">
+        <p class="section-no">02</p>
+        <div>
+          <h2 id="agents-title">Agent network</h2>
+          <p>Add a model key in the settings below and ask in plain language. The orchestrator hands the request to a specialist, the specialist calls the same page operations as the buttons above, and the receipt lands in the ledger. The model never writes a receipt, and it cannot change one without breaking the hash.</p>
+        </div>
+      </header>
+
+      <div class="network">
+        <figure class="graph" aria-labelledby="graph-caption">
+          <svg viewBox="0 0 860 330" role="img" aria-labelledby="graph-caption">
+            <defs>
+              <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0l8 4-8 4z"/></marker>
+            </defs>
+            <g class="edges">
+              <path data-edge="visitor>orchestrator" d="M92 150H128"/>
+              <path data-edge="orchestrator>claims" d="M282 138C312 138 308 52 338 52"/>
+              <path data-edge="orchestrator>release" d="M282 150H338"/>
+              <path data-edge="orchestrator>supply" d="M282 162C312 162 308 248 338 248"/>
+              <path data-edge="claims>proofgate" d="M552 52C592 52 588 88 628 88"/>
+              <path data-edge="release>proofgate" d="M552 150C592 150 588 104 628 104"/>
+              <path data-edge="orchestrator>atlas" d="M205 174V298H628"/>
+            </g>
+            <g class="gates" aria-hidden="true">
+              <g transform="translate(590 96)"><rect x="-7" y="-7" width="14" height="14" transform="rotate(45)"/></g>
+              <g transform="translate(590 298)"><rect x="-7" y="-7" width="14" height="14" transform="rotate(45)"/></g>
+            </g>
+            <g class="node" data-node="visitor"><rect x="12" y="128" width="80" height="44" rx="22"/><text x="52" y="155" text-anchor="middle">You</text></g>
+            <g class="node" data-node="orchestrator"><rect x="130" y="126" width="152" height="48" rx="4"/><text x="206" y="147" text-anchor="middle">Verification</text><text x="206" y="163" text-anchor="middle">orchestrator</text></g>
+            <g class="node" data-node="claims"><rect x="340" y="28" width="212" height="48" rx="4"/><text x="446" y="49" text-anchor="middle">Claim and citation</text><text x="446" y="65" text-anchor="middle">auditor</text></g>
+            <g class="node" data-node="release"><rect x="340" y="126" width="212" height="48" rx="4"/><text x="446" y="147" text-anchor="middle">Web and email release</text><text x="446" y="163" text-anchor="middle">auditor</text></g>
+            <g class="node" data-node="supply"><rect x="340" y="224" width="212" height="48" rx="4"/><text x="446" y="245" text-anchor="middle">Supply chain and filing</text><text x="446" y="261" text-anchor="middle">auditor · not connected yet</text></g>
+            <g class="node external" data-node="proofgate"><rect x="630" y="70" width="216" height="52" rx="4"/><text x="738" y="92" text-anchor="middle">ProofGate MCP</text><text class="sub" x="738" y="109" text-anchor="middle">verification service</text></g>
+            <g class="node external" data-node="atlas"><rect x="630" y="272" width="216" height="52" rx="4"/><text x="738" y="294" text-anchor="middle">Agent Atlas</text><text class="sub" x="738" y="311" text-anchor="middle">partner site, runs in this tab</text></g>
+          </svg>
+          <ol class="graph-list" aria-hidden="true">
+            <li data-node="visitor">You</li>
+            <li data-node="orchestrator">Verification orchestrator</li>
+            <li data-node="claims">Claim and citation auditor</li>
+            <li data-node="release">Web and email release auditor</li>
+            <li data-node="supply">Supply chain and filing auditor · not connected yet</li>
+            <li data-node="proofgate" class="external">ProofGate MCP · asks first</li>
+            <li data-node="atlas" class="external">Agent Atlas · asks first</li>
+          </ol>
+          <figcaption id="graph-caption">The orchestrator routes to three specialists. Diamonds mark consent gates: nothing reaches ProofGate or a partner site until you allow it. Nodes light up while they work.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3>Live trace</h3>
+          <ol id="trace-log" class="log" aria-live="off"></ol>
+          <p id="trace-empty" class="muted">Quiet. Run a check or ask the assistant, and each step shows up here.</p>
+        </div>
+      </div>
+
+      <div id="assistant" class="assistant">
+        <h3 id="assistant-heading">Ask VeriWeb</h3>
+        <p class="assistant-note">Your messages and the texts you ask it to check go to the model provider you choose in the settings below. Your key is held in this tab only and is sent to that provider and to nobody else: not to this site, not to ProofGate, not to a partner site.</p>
+        <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. The workbench above still works.</p>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div class="assistant-panels">
+            <div data-ns-slot="chat"></div>
+            <div data-ns-slot="agents"></div>
+          </div>
+          <div data-ns-slot="settings"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="trust" class="band" aria-labelledby="trust-title">
+      <header class="section-head">
+        <p class="section-no">03</p>
+        <div>
+          <h2 id="trust-title">Trust boundary</h2>
+          <p>What this page holds, where it sends things, and where it stops. The figures on the left are read from your browser as you look at them.</p>
+        </div>
+      </header>
+
+      <div class="trust">
+        <div class="trust-live">
+          <h3>Right now, in this tab</h3>
+          <dl id="trust-facts" class="facts-table"></dl>
+          <p><button type="button" id="trust-refresh" class="quiet small">Check again</button> <button type="button" id="trust-forget" class="quiet small" hidden>Forget my key</button></p>
+          <h3>Origins this page has contacted</h3>
+          <ul id="trust-origins" class="origins"></ul>
+          <h3>Consent decisions</h3>
+          <ol id="trust-consent" class="log"></ol>
+          <p id="trust-consent-empty" class="muted">None yet. The page asks before the first request to another origin.</p>
+        </div>
+        <div class="trust-rules">
+          <h3>Rules that do not change</h3>
+          <dl class="facts-table">
+            <dt>Consent</dt><dd>The page asks before it contacts ProofGate, and the runtime asks before it loads a partner site. Decline, and nothing is sent.</dd>
+            <dt>Private context</dt><dd>The front agent passes no <code>sly_data</code> downstream or upstream. Its allow-lists are empty, so the default is deny.</dd>
+            <dt>Key isolation</dt><dd>The page sets at most four headers on a request to ProofGate, and Authorization is not one of them. A check whose input contains your key is refused before it leaves.</dd>
+            <dt>Partner sites</dt><dd>One allowed origin, listed in the manifest. A partner's network is data: it runs in this tab, on your router, under this page's limits.</dd>
+            <dt>Step limits</dt><dd>8 model steps per agent. 24 agent calls, 4 partner calls and 90 seconds per question. One call per partner. Nesting stops at depth 5.</dd>
+            <dt>Check limits</dt><dd>12 live checks a minute. 20 seconds per request. Replies over 512 KB are dropped.</dd>
+            <dt>Receipts</dt><dd>A receipt whose hash does not match is discarded, never shown as a result.</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section id="ecosystem" class="band" aria-labelledby="ecosystem-title">
+      <header class="section-head">
+        <p class="section-no">04</p>
+        <div>
+          <h2 id="ecosystem-title">Ecosystem</h2>
+          <p>The checks on this page come from ProofGate MCP, an open-source server any MCP client can call. Use it from your own agent, or run the paid checks through a hosted listing.</p>
+        </div>
+      </header>
+
+      <ul class="cards">
+        <li>
+          <a href="https://glama.ai/mcp/servers/M1Vj/proofgate-mcp" rel="noopener">
+            <span class="card-kicker">Directory</span>
+            <strong>ProofGate MCP on Glama</strong>
+            <span>Server profile, tool list and inspection report.</span>
+          </a>
+        </li>
+        <li>
+          <a href="https://apify.com/m1vj/proofgate-mcp" rel="noopener">
+            <span class="card-kicker">Hosted, pay per call</span>
+            <strong>ProofGate MCP on the Apify Store</strong>
+            <span>Runs the paid checks: live DNS, web release, hreflang, merchant feed.</span>
+          </a>
+        </li>
+        <li>
+          <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.M1Vj/proofgate-mcp" rel="noopener">
+            <span class="card-kicker">Official MCP Registry</span>
+            <strong class="mono">io.github.M1Vj/proofgate-mcp</strong>
+            <span>The registry record, as JSON.</span>
+          </a>
+        </li>
+        <li>
+          <a href="https://github.com/M1Vj/proofgate-mcp" rel="noopener">
+            <span class="card-kicker">Source, MIT</span>
+            <strong>M1Vj/proofgate-mcp on GitHub</strong>
+            <span>Server, CLI and the receipt canonicalizer this page ports.</span>
+          </a>
+        </li>
+      </ul>
+
+      <div class="ecosystem-more">
+        <div>
+          <h3>Call it from your own client</h3>
+          <p>Streamable HTTP endpoint. The two free checks need no key.</p>
+          <pre class="endpoint"><code id="endpoint-url">https://proofgate-mcp.bjmabansag22.workers.dev/mcp</code></pre>
+          <h3>Link to this site's agents</h3>
+          <p>Another agentic website can use the network below as a tool. The verification operations are shared with callers as read-only tools.</p>
+          <pre class="endpoint"><code id="network-url"></code></pre>
+        </div>
+        <div>
+          <h3>Not connected yet</h3>
+          <p>Planned servers. The agents know these are not live and will say so instead of guessing.</p>
+          <ul id="planned-list" class="planned"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <p>Public agent files: <a href="agent-manifest.json">agent-manifest.json</a> · <a href="veriweb_verification.network.json">network (resolved JSON)</a> · <a href="veriweb_verification.hocon">network (HOCON)</a> · <a href="links.json">links.json</a> · <a href="agent-mcp.json">agent-mcp.json</a> · <a href=".well-known/nsdeploy.json">.well-known/nsdeploy.json</a></p>
+    <p>Built to the <a href="https://github.com/cognizant-ai-labs/agentic-web/blob/main/docs/worldwide_agentic_web_mvp_spec.md" rel="noopener">Worldwide Agentic Web MVP Profile 0.3</a>. Site code under MIT. The agent runtime in <code>runtime/</code> is Cognizant AI Lab's, unchanged, under Apache-2.0.</p>
+  </footer>
+
+  <dialog id="consent" class="consent" aria-labelledby="consent-title">
+    <h2 id="consent-title" tabindex="-1">Send this to another site?</h2>
+    <p id="consent-sentence"></p>
+    <dl class="facts-table">
+      <dt>Goes to</dt><dd id="consent-origin" class="mono"></dd>
+      <dt>For</dt><dd id="consent-purpose"></dd>
+      <dt>Not included</dt><dd>Your AI provider key, your chat and any cookies. The service does see which site is asking.</dd>
+    </dl>
+    <details>
+      <summary>Exactly what is sent</summary>
+      <pre id="consent-preview"></pre>
+    </details>
+    <form method="dialog" class="consent-actions">
+      <button value="allow">Send once</button>
+      <button value="always" class="quiet">Always allow in this tab</button>
+      <button value="decline" class="quiet">Don't send</button>
+    </form>
+  </dialog>
+</body>
+</html>
