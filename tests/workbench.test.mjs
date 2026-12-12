@@ -64,6 +64,19 @@ describe("workbench: a live check", () => {
     expect(sent.snapshot).toBeDefined();
   });
 
+  test("distinct SPF includes keep their own records in the preview and snapshot", async () => {
+    const { page, mock, prompts } = bench();
+    const spf_includes = [
+      { domain: " _SPF.First.Example ", records: ["v=spf1 -all"] },
+      { domain: "_spf.second.example", records: ["v=spf1 ~all"] },
+    ];
+    const result = await page.verifyEmailAuthSnapshot(emailInput({ spf_includes }));
+    expect(result.ok).toBe(true);
+    const expected = { "_spf.first.example": ["v=spf1 -all"], "_spf.second.example": ["v=spf1 ~all"] };
+    expect(JSON.parse(prompts[0].preview).snapshot.spf_includes).toEqual(expected);
+    expect(mock.requests.at(-1).params.arguments.snapshot.spf_includes).toEqual(expected);
+  });
+
   test("a baseline receipt on the page supplies the finding IDs to compare with", async () => {
     const { page, mock } = bench();
     const first = await page.verifyClaimGrounding(claimInput());
@@ -198,6 +211,7 @@ describe("workbench: input limits", () => {
     });
   }
 
+  const include = { domain: "_spf.first.example", records: ["v=spf1 -all"] };
   const emailRefusals = [
     ["a missing domain", { domain: "" }, "domain"],
     ["a URL instead of a domain", { domain: "https://example.com/path" }, "domain"],
@@ -207,13 +221,16 @@ describe("workbench: input limits", () => {
     ["a bad DKIM selector", { dkim: [{ selector: "bad selector", records: [] }] }, "dkim"],
     ["a repeated DKIM selector", { dkim: [{ selector: "s1", records: ["a"] }, { selector: "s1", records: ["b"] }] }, "dkim"],
     ["an SPF include with no domain", { spf_includes: [{ domain: "", records: ["v=spf1 -all"] }] }, "spf_includes"],
+    ["a repeated SPF include", { spf_includes: [include, { domain: include.domain, records: ["v=spf1 ~all"] }] }, "spf_includes"],
+    ["a repeated SPF include after normalization", { spf_includes: [include, { domain: " _SPF.First.Example ", records: ["v=spf1 ~all"] }] }, "spf_includes"],
   ];
   for (const [label, change, field] of emailRefusals) {
     test(`email authentication refuses ${label} without contacting the service`, async () => {
-      const { page, mock } = bench();
+      const { page, mock, prompts } = bench();
       const result = await page.verifyEmailAuthSnapshot(emailInput(change));
       expect(result.ok).toBe(false);
       expect(result.field).toBe(field);
+      expect(prompts).toHaveLength(0);
       expect(mock.requests).toHaveLength(0);
     });
   }
