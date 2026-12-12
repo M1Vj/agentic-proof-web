@@ -2,6 +2,11 @@
 
 Check release material before it ships, and keep a receipt you can verify yourself.
 
+[Try the workbench](https://m1vj.github.io/agentic-proof-web/#workbench) without an API
+key or your own data. Under **Samples**, choose **Claim grounding: one unsupported quote**.
+The recorded check failed, but the receipt's hash matches. Select **Tamper test**
+to see how changing `fail` to `pass` in a copy breaks the match.
+
 VeriWeb is a static website with an agent network built in. It runs deterministic checks
 (quotes against their sources, SPF/DMARC/DKIM records) and returns a
 `proofgate_receipt_v1` receipt. Each receipt carries a SHA-256 hash over its own canonical
@@ -73,7 +78,7 @@ Needs [Bun](https://bun.sh) 1.3 and Node 22 or later. There are no dependencies 
 
 ```sh
 bun run build    # resolve the HOCON, write the generated files, then check them
-bun test         # 136 tests, offline
+bun test         # run the offline suite
 bun run serve    # http://127.0.0.1:8080, with the hosting headers
 ```
 
