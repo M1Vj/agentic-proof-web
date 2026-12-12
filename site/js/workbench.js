@@ -240,6 +240,7 @@ export class Workbench {
     for (const item of includeEntries) {
       const included = String(item?.domain || "").trim().toLowerCase();
       if (!DNS_NAME.test(included) || !textList(item?.records)) return refuse("Each SPF include needs its domain and that domain's TXT records.", "spf_includes");
+      if (Object.hasOwn(spfIncludes, included)) return refuse(`SPF include ${JSON.stringify(included)} is listed twice.`, "spf_includes");
       spfIncludes[included] = item.records;
     }
     const args = { domain, dkim_selectors: Object.keys(dkim), snapshot: { spf, dmarc, dkim, spf_includes: spfIncludes } };
