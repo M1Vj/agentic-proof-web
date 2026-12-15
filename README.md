@@ -84,11 +84,17 @@ bun test         # run the offline suite
 bun run serve    # http://127.0.0.1:8080, with the hosting headers
 ```
 
-Two more, both of which use the network:
+For the optional browser regression check, run `node scripts/verify-buyer.cjs` with
+Chrome and Playwright available to Node. The check serves the page in memory and
+blocks external requests. It exercises keyboard focus, validation, downloads and
+reset behavior at four viewport widths. It never runs a paid Actor.
+
+The following checks use the network.
 
 ```sh
 bun run test:live       # the same bridge tests against the hosted ProofGate endpoint
 bun run check:partner   # re-check the partner site before you publish
+APIFY_PRICES_LIVE=1 bun test tests/hosted-tools.test.mjs  # read public prices only
 ```
 
 `bun run build` uses the unchanged build script from the

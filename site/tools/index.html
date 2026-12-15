@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-+eLRtudvWn8JGPjUUkK+dZqWxQrSrZ4Q5+bszrchGNA='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-NiXYktA1b/jh5Ta0Z1CDuB10UtNs2PTJiBwcqRzOsUE='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -206,6 +206,7 @@
           <p class="summary" id="summary" aria-live="polite"></p>
           <p id="free-route" hidden>Exact matching is free here. For a free receipt, use the <a href="../#workbench">VeriWeb workbench</a>. Apify is optional for hosted automation.</p>
           <div id="fields"></div>
+          <div class="sr-only" id="field-notice" role="status"></div>
           <p id="hint" class="hint"></p>
           <details class="sample">
             <summary>How to read an illustrative result</summary>
@@ -392,7 +393,8 @@
       }
       if ($('hint').textContent !== hint) $('hint').textContent = hint;
       payload = errors.size ? '' : JSON.stringify({tool: task.tool, arguments: args}, null, 2);
-      $('json').textContent = payload || 'Check the highlighted fields to preview your input.';
+      $('json').textContent = payload || 'Correct the fields with errors to preview your input.';
+      $('field-notice').textContent = '';
       $('copy').disabled = $('save').disabled = !payload;
       $('message').textContent = '';
     }
@@ -436,7 +438,8 @@
         warning.className = 'error';
         warning.setAttribute('aria-live', 'off');
         input.addEventListener('blur', () => {
-          if (warning.textContent) $('message').textContent = warning.textContent;
+          // Never resize the ticket during blur. It can move the button under the pointer.
+          if (warning.textContent) $('field-notice').textContent = field.label + '. ' + warning.textContent;
         });
         input.setAttribute('aria-describedby', warning.id);
         input.required = !field.optional;
