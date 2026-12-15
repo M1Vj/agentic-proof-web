@@ -91,7 +91,55 @@ for(const width of [1120,800,375,360]){
   assert.ok(await page.isEnabled('#save'), key+' at '+width+'px: Reset missed after blur');
   assert.equal(await page.textContent('#message'),'Example loaded.');
  }
- console.log('PASS width',width,'5 destinations, quote, keyboard focus, download, copy denial, malformed and empty input, recovery, fit');
+ // Check the direct bibliography link and a full paste from a spreadsheet.
+ await page.goto("https://local.invalid/tools/#references");
+ const list=page.locator('#input-references');
+ await list.waitFor();
+ await page.locator('#reset').focus();
+ await tabTo('mode-single');
+ await tabTo('mode-references');
+ await tabTo('input-references');
+ assert.equal(await list.getAttribute('aria-describedby'),'error-references ref-count');
+ assert.equal(await page.textContent('#price'),'$0.020');
+ assert.match(await page.textContent('#event'),/reference-list-audit/);
+ assert.equal(await page.locator('#listing').getAttribute('href'),'https://apify.com/m1vj/citepulse-mcp');
+ const refs=Array.from({length:25},(_,i)=>({doi:'10.1234/paper'+i,title:'Café & research '+i}));
+ const lines=refs.map(r=>'https://doi.org/'+r.doi+'\t'+r.title).join('\n');
+ await list.fill(lines);
+ const batch=await page.textContent('#json');
+ assert.deepEqual(JSON.parse(batch),{tool:'check_reference_list',arguments:{references:refs}});
+ assert.match(await page.textContent('#ref-count'),/25 of 25 references ready/);
+ await page.click('#copy');
+ await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('Clipboard unavailable'));
+ assert.equal(await page.evaluate(()=>window.getSelection().toString()),batch);
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'json');
+ await page.locator('#save').focus();
+ const [file25]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('Enter')]);
+ assert.equal(file25.suggestedFilename(),'citepulse-references-input.json');
+ assert.equal(fs.readFileSync(await file25.path(),'utf8'),batch);
+ await file25.delete();
+ for(const invalid of [lines+'\n10.1234/extra','10.1234/a\nnot-a-doi','']){
+   await list.fill(invalid);
+   assert.equal(await list.getAttribute('aria-invalid'),'true');
+   assert.match(await page.textContent('#error-references'),invalid=== '' ? /Paste 1 to 25/ : invalid===lines+'\n10.1234/extra' ? /line 26/ : /Line 2:/);
+   assert.equal(await page.locator('#ref-count').getAttribute('data-state'),'error');
+   assert.ok(await page.isDisabled('#save')&&await page.isDisabled('#copy'));
+   assert.ok(!(await page.textContent('#json')).includes('paper24'));
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ }
+ await list.fill(lines);
+ await page.click('#mode-single');
+ await page.locator('#input-doi').waitFor();
+ assert.equal(await page.textContent('#price'),'$0.010');
+ assert.equal(JSON.parse(await page.textContent('#json')).tool,'verify_doi_and_citation');
+ await page.click('#mode-references');
+ await list.waitFor();
+ assert.equal(await list.inputValue(),lines);
+ await list.fill('bad');
+ await page.click('#reset');
+ assert.ok(await page.isEnabled('#save'));
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ console.log('PASS width',width,'5 destinations, batch export and recovery, drafts, quote, keyboard focus, download, copy denial, malformed and empty input, recovery, fit');
 }
 assert.deepEqual(errors,[]);
 console.log('PASS no CSP, JS or network errors');

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-NiXYktA1b/jh5Ta0Z1CDuB10UtNs2PTJiBwcqRzOsUE='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-tJhgDQG+Vk1+Ky1HRS7+zEEp4Qy9w+uTYWgZqo4Vv6U='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -57,6 +57,19 @@
     }
     .folder > * { min-width: 0 }
     .row { flex-wrap: wrap }
+    .modes {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; margin-top: .75rem;
+      padding: 4px; border-radius: 8px; background: #e6e8df;
+    }
+    .modes button {
+      border: 0; border-radius: 6px; background: transparent; color: var(--ink);
+      padding: .5rem .9rem; min-height: 44px; font-size: .92rem; font-weight: 620;
+    }
+    .modes button:hover { background: #d6e4db }
+    .modes button[aria-pressed="true"] { background: var(--seal); color: white }
+    .modes button:focus-visible { position: relative; z-index: 1 }
+    .count { margin-top: .65rem; font-size: .9rem; font-weight: 600; color: var(--seal); font-variant-numeric: tabular-nums }
+    .count[data-state="error"] { color: var(--error) }
     .tasks button, .folder h2 { overflow-wrap: anywhere }
     .tasks button { min-width: 0 }
     #directory li { padding: .35rem 0 }
@@ -134,6 +147,8 @@
       .brand { font-size: 1.42rem }
       .local { font-size: .8rem }
       .row { gap: .4rem }
+      .modes { display: flex; width: 100% }
+      .modes button { flex: 1 1 auto; text-align: center }
       .ticket section { padding: 1rem }
       .json { padding: .75rem; font-size: .8rem }
       .sample { margin-top: 1.1rem }
@@ -203,9 +218,14 @@
             <h2 id="name"></h2>
             <button id="reset" class="reset" type="button">Reset to example</button>
           </div>
+          <div id="citepulse-modes" class="modes" role="group" aria-label="CitePulse mode" hidden>
+            <button id="mode-single" type="button" value="citepulse" aria-pressed="true">Single citation</button>
+            <button id="mode-references" type="button" value="references" aria-pressed="false">DOI list</button>
+          </div>
           <p class="summary" id="summary" aria-live="polite"></p>
           <p id="free-route" hidden>Exact matching is free here. For a free receipt, use the <a href="../#workbench">VeriWeb workbench</a>. Apify is optional for hosted automation.</p>
           <div id="fields"></div>
+          <p id="ref-count" class="count" aria-live="polite" hidden></p>
           <div class="sr-only" id="field-notice" role="status"></div>
           <p id="hint" class="hint"></p>
           <details class="sample">
@@ -231,7 +251,7 @@
           <section class="hosted" aria-label="Paid execution on Apify">
             <div class="row"><h3>Hosted run</h3><span><strong class="price" id="price"></strong> / event</span></div>
             <p class="event" id="event"></p>
-            <p class="instructions">One request uses one listed event. Paste the JSON into Apify and check your plan, total and spending limit before running.</p>
+            <p class="instructions" id="hosted-instructions">One request uses one listed event. Paste the JSON into Apify and check your plan, total and spending limit before running.</p>
             <a id="listing" class="action primary" target="_blank" rel="noopener noreferrer">
               <span id="cta"></span><span class="sr-only"> (opens in a new tab)</span>
               <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M5 15 16 4M6 4h10v10"/></svg>
@@ -257,26 +277,62 @@
           {key: 'doi', label: 'DOI or doi.org link', example: '10.1038/nature14539', limit: 542},
           {key: 'title', label: 'Title in your bibliography (optional)', example: 'Deep learning', limit: 500, optional: true}
         ],
-        build({doi, title}, error) {
-          let id = doi.trim();
-          if (/^https?:\/\/(?:dx\.)?doi\.org\//i.test(id)) {
-            try {
-              id = /[?#]/.test(id) ? '' : decodeURIComponent(id.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ''));
-            } catch { id = ''; }
-          } else {
-            id = id.replace(/^doi:\s*/i, '');
-          }
-          if (id.split('/').some(part => part === '.' || part === '..')) id = '';
-          id = id.replace(/[.,;]+$/, '');
-          if (id.length > 512 || !/^10\.\d{4,}(?:\.\d+)*\/[^\s\p{Cc}\p{Cs}\\]+$/u.test(id)) {
+        build({doi, title = ''}, error) {
+          const id = normalizeDoi(doi);
+          if (!id) {
             error('doi', 'Enter a complete DOI, such as 10.1234/example.09, without link parameters.');
           }
           if (/[\p{Cc}\p{Cs}]/u.test(title)) error('title', 'Remove control characters from the title.');
+          if (title.length > 500) error('title', 'Shorten the title to 500 characters or fewer.');
           return title.trim() ? {doi: id, title: title.trim()} : {doi: id};
         },
         hint: 'Try the Nature review by LeCun and colleagues or paste your own DOI. Partial receipts can also be billed.',
         sample: {verdict: 'mismatch', match: 'doi', field_status: {title: 'mismatch'}},
-        reading: 'A DOI can resolve even if the title is wrong. Check the indexed title before submitting your bibliography.'
+        reading: 'A DOI can resolve even if the title is wrong. Check the indexed title before submitting your bibliography.',
+        modes: {
+          references: {
+            label: 'DOI list',
+            tool: 'check_reference_list', event: 'reference-list-audit', eventNote: 'up to 25 references', price: '0.020',
+            maxReferences: 25,
+            summary: 'Check 1 to 25 DOIs in one batch against academic indexes. Formatting and validation run locally here for free.',
+            instructions: 'Preparation here is free and stays in this tab. One reference-list-audit event costs $0.020 for up to 25 references. Paste the JSON into Apify and check your plan, total and spending limit before running.',
+            fields: [
+              {
+                key: 'references',
+                label: 'Paste one DOI or doi.org link per line. To compare titles, paste two spreadsheet columns (DOI, then title).',
+                rows: 7,
+                limit: 32000,
+                emptyMessage: 'Paste 1 to 25 DOIs or doi.org URLs, one per line.',
+                example: '10.1038/nature14539\tDeep learning\nhttps://doi.org/10.1038/nature12373'
+              }
+            ],
+            build({references}, error, parsed = parseReferenceList(references)) {
+              const messages = [];
+              if (parsed.total === 0) {
+                messages.push('Paste 1 to 25 DOIs or doi.org URLs, one per line.');
+              }
+              if (parsed.total > 25) {
+                const extra = parsed.total - 25;
+                messages.push(
+                  parsed.total + ' references entered (maximum 25 per event; extra rows start at line ' +
+                  parsed.overflowLine + '). Remove ' + extra + ' ' + (extra === 1 ? 'reference' : 'references') +
+                  ' or split into separate runs.'
+                );
+              }
+              if (parsed.issues.length) {
+                const shown = parsed.issues.slice(0, 3).map(issue => issue.reason).join(' ');
+                const more = parsed.issues.length - 3;
+                messages.push(more > 0 ? shown + ' (+' + more + ' more ' + (more === 1 ? 'line' : 'lines') + ' with errors.)' : shown);
+              }
+              if (messages.length) error('references', messages.join(' '));
+              return {references: parsed.items};
+            },
+            hint: 'Only paste draft titles you can share with Apify: a hosted run sends your DOIs and any titles to Apify and checks them against Crossref, OpenAlex and DataCite. Partial receipts can also be billed.',
+            sample: {status: 'complete', total: 1, summary: {verified: 0, mismatch: 1, not_found: 0, retracted: 0, ambiguous: 0, unavailable: 0},
+              references: [{index: 0, verdict: 'mismatch', flags: ['title_mismatch'], field_status: {title: 'mismatch'}}]},
+            reading: 'Review each reference’s flags and field_status in the receipt. Treat not_found as an index result and confirm the citation before calling it fabricated.'
+          }
+        }
       },
       proofgate: {
         name: 'ProofGate', task: 'Match a quote', icon: 'M4 5h6v7l-4 6H3l3-6H4z M15 5h6v7l-4 6h-3l3-6h-2z',
@@ -359,12 +415,92 @@
       }
     };
 
+    function normalizeDoi(value) {
+      if (typeof value !== 'string' || !value.trim() || value.length > 542 || /[\p{Cc}\p{Cs}]/u.test(value)) return null;
+      let id = value.trim();
+      if (/^https?:\/\/(?:dx\.)?doi\.org\//i.test(id)) {
+        try {
+          const path = id.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '');
+          if (/[?#]/.test(path)) return null;
+          id = decodeURIComponent(path);
+        } catch { return null; }
+      } else {
+        id = id.replace(/^doi:\s*/i, '');
+      }
+      if (id.split('/').some(part => part === '.' || part === '..')) return null;
+      id = id.toLowerCase().replace(/[.,;]+$/, '');
+      return id.length <= 512 && /^10\.\d{4,}(?:\.\d+)*\/[^\s\p{Cc}\p{Cs}\\]+$/u.test(id) &&
+        !id.split('/').some(part => part === '.' || part === '..') ? id : null;
+    }
+
+    function parseReferenceList(text) {
+      const lines = String(text ?? '').split(/\r\n|\r|\n/);
+      const items = [];
+      const issues = [];
+      let total = 0;
+      let overflowLine = 0;
+      for (let i = 0; i < lines.length; i++) {
+        const rawLine = lines[i];
+        if (!rawLine.trim()) continue;
+        const lineNo = i + 1;
+        total++;
+        if (total === 26) overflowLine = lineNo;
+        const parts = rawLine.split('\t');
+        if (parts.length > 2) {
+          issues.push({line: lineNo, reason: 'Line ' + lineNo + ': use at most one tab between the DOI and optional title.'});
+          continue;
+        }
+        const rawDoi = parts[0];
+        const trimmedDoi = rawDoi.trim();
+        if (!trimmedDoi) {
+          issues.push({line: lineNo, reason: 'Line ' + lineNo + ': missing DOI before the tab.'});
+          continue;
+        }
+        if (/[\p{Cc}\p{Cs}]/u.test(rawDoi)) {
+          issues.push({line: lineNo, reason: 'Line ' + lineNo + ': remove control characters from the DOI.'});
+          continue;
+        }
+        if (trimmedDoi.length > 542) {
+          issues.push({line: lineNo, reason: 'Line ' + lineNo + ': shorten the DOI or URL to 542 characters or fewer.'});
+          continue;
+        }
+        const id = normalizeDoi(trimmedDoi);
+        if (!id) {
+          issues.push({line: lineNo, reason: 'Line ' + lineNo + ': enter a valid DOI or doi.org URL without link parameters.'});
+          continue;
+        }
+        if (parts.length === 2) {
+          const rawTitle = parts[1];
+          if (/[\p{Cc}\p{Cs}]/u.test(rawTitle)) {
+            issues.push({line: lineNo, reason: 'Line ' + lineNo + ': remove control characters from the title.'});
+            continue;
+          }
+          const trimmedTitle = rawTitle.trim();
+          if (trimmedTitle.length > 500) {
+            issues.push({line: lineNo, reason: 'Line ' + lineNo + ': shorten the title to 500 characters or fewer.'});
+            continue;
+          }
+          if (trimmedTitle) {
+            items.push({doi: id, title: trimmedTitle});
+            continue;
+          }
+        }
+        items.push({doi: id});
+      }
+      return {items, issues, total, overflowLine};
+    }
+
     const drafts = new Map();
     const controls = new Map();
+    const defaultInstructions = $('hosted-instructions').textContent;
     let current;
+    let view;
     let payload = '';
+    function activeConfig() {
+      return view === 'references' ? tasks.citepulse.modes.references : tasks[current];
+    }
     function refresh() {
-      const task = tasks[current];
+      const task = activeConfig();
       const values = {};
       const errors = new Map();
       function error(key, reason) {
@@ -373,17 +509,42 @@
       for (const field of task.fields) {
         const value = controls.get(field.key).value;
         values[field.key] = value;
-        if (!field.optional && !value.trim()) error(field.key, 'Fill in this field to prepare your input.');
+        if (!field.optional && !value.trim()) error(field.key, field.emptyMessage || 'Fill in this field to prepare your input.');
         if (field.limit && value.length > field.limit) error(field.key, 'Shorten this field to ' + field.limit + ' characters or fewer.');
         if (field.options && !Object.hasOwn(field.options, value)) error(field.key, 'Choose a filing type.');
       }
-      drafts.set(current, values);
-      const args = task.build(values, error);
+      drafts.set(view, values);
+      const parsed = view === 'references' ? parseReferenceList(values.references) : undefined;
+      const args = task.build(values, error, parsed);
       for (const [key, input] of controls) {
         input.setAttribute('aria-invalid', String(errors.has(key)));
         const warning = $('error-' + key);
         const message = errors.get(key) || '';
         if (warning.textContent !== message) warning.textContent = message;
+      }
+      if (view === 'references') {
+        let status = '';
+        let state = 'ok';
+        if (parsed.total === 0) {
+          status = '0 of 25 references entered. Preparation here is free and local.';
+          state = 'error';
+        } else if (parsed.total > 25) {
+          const over = parsed.total - 25;
+          status = parsed.total + ' references entered (' + over + ' over the 25-reference limit per event).';
+          state = 'error';
+        } else if (parsed.issues.length) {
+          const bad = parsed.issues.length;
+          status = parsed.total + ' of 25 references entered · ' + bad + ' ' + (bad === 1 ? 'line needs' : 'lines need') + ' fixing before export.';
+          state = 'error';
+        } else if (errors.size) {
+          status = parsed.total + ' of 25 references entered · fix the field error before export.';
+          state = 'error';
+        } else {
+          status = parsed.total + ' of 25 references ready · free local preparation (1 hosted event = $0.020 for up to 25).';
+        }
+        const counter = $('ref-count');
+        counter.dataset.state = state;
+        if (counter.textContent !== status) counter.textContent = status;
       }
       let hint = task.hint;
       if (current === 'proofgate' && !errors.size) {
@@ -400,21 +561,34 @@
     }
 
     function show(key) {
-      current = Object.hasOwn(tasks, key) ? key : 'citepulse';
-      const task = tasks[current];
+      const normalized = (key || '').toLowerCase();
+      if (normalized === 'references') {
+        current = 'citepulse';
+        view = 'references';
+      } else {
+        current = Object.hasOwn(tasks, normalized) ? normalized : 'citepulse';
+        view = current;
+      }
+      const actor = tasks[current];
+      const task = activeConfig();
       for (const button of $('tasks').children) {
         button.setAttribute('aria-pressed', String(button.value === current));
       }
       $('picker').value = current;
-      $('name').textContent = task.name;
+      $('citepulse-modes').hidden = current !== 'citepulse';
+      $('mode-single').setAttribute('aria-pressed', String(view === 'citepulse'));
+      $('mode-references').setAttribute('aria-pressed', String(view === 'references'));
+      $('ref-count').hidden = view !== 'references';
+      $('name').textContent = actor.name;
       $('summary').textContent = task.summary;
       $('free-route').hidden = current !== 'proofgate';
       $('sample').textContent = JSON.stringify(task.sample, null, 2);
       $('reading').textContent = task.reading;
       $('price').textContent = '$' + task.price;
-      $('event').textContent = 'Apify event · ' + task.event;
+      $('event').textContent = 'Apify event · ' + task.event + (task.eventNote ? ' · ' + task.eventNote : '');
+      $('hosted-instructions').textContent = task.instructions || defaultInstructions;
       $('listing').href = $('store-' + current).href;
-      $('cta').textContent = 'Open ' + task.name + ' on Apify';
+      $('cta').textContent = 'Open ' + actor.name + ' on Apify';
       controls.clear();
       $('fields').replaceChildren();
       for (const field of task.fields) {
@@ -432,7 +606,7 @@
         if (field.options) {
           for (const [value, text] of Object.entries(field.options)) input.add(new Option(text, value));
         }
-        input.value = drafts.get(current)?.[field.key] ?? field.example;
+        input.value = drafts.get(view)?.[field.key] ?? field.example;
         const warning = document.createElement('p');
         warning.id = 'error-' + field.key;
         warning.className = 'error';
@@ -441,7 +615,7 @@
           // Never resize the ticket during blur. It can move the button under the pointer.
           if (warning.textContent) $('field-notice').textContent = field.label + '. ' + warning.textContent;
         });
-        input.setAttribute('aria-describedby', warning.id);
+        input.setAttribute('aria-describedby', view === 'references' ? warning.id + ' ref-count' : warning.id);
         input.required = !field.optional;
         input.addEventListener('input', refresh);
         controls.set(field.key, input);
@@ -470,25 +644,30 @@
       name.textContent = task.name;
       label.append(task.task, name);
       button.append(svg, label);
-      button.addEventListener('click', () => { location.hash = key; });
+      button.addEventListener('click', () => { if (view !== key) location.hash = key; });
       $('tasks').append(button);
       $('picker').add(new Option(task.task + ' · ' + task.name, key));
     }
+    $('mode-single').addEventListener('click', () => { if (view !== 'citepulse') location.hash = 'citepulse'; });
+    $('mode-references').addEventListener('click', () => { if (view !== 'references') location.hash = 'references'; });
     $('picker').addEventListener('change', () => { location.hash = $('picker').value; });
     window.addEventListener('hashchange', () => show(location.hash.slice(1)));
     $('reset').addEventListener('click', () => {
-      drafts.delete(current);
-      show(current);
+      drafts.delete(view);
+      show(view);
       $('message').textContent = 'Example loaded.';
     });
     $('copy').addEventListener('click', async () => {
       if (!payload) return;
       const requested = payload;
+      const requestedView = view;
       try {
         await navigator.clipboard.writeText(requested);
-        if (requested === payload) $('message').textContent = 'Copied. Paste this input into ' + tasks[current].name + ' on Apify.';
+        if (requested === payload && requestedView === view) {
+          $('message').textContent = 'Copied. Paste this input into ' + tasks[current].name + ' on Apify.';
+        }
       } catch {
-        if (requested !== payload) return;
+        if (requested !== payload || requestedView !== view) return;
         $('message').textContent = 'Clipboard unavailable. Copy the selected JSON manually or save the file.';
         $('json').focus();
         window.getSelection()?.selectAllChildren($('json'));
@@ -496,14 +675,16 @@
     });
     $('save').addEventListener('click', () => {
       if (!payload) return;
+      const filename = view === 'references' ? 'citepulse-references-input.json' : current + '-input.json';
       const link = document.createElement('a');
       const url = URL.createObjectURL(new Blob([payload], {type: 'application/json'}));
       link.href = url;
-      link.download = current + '-input.json';
+      link.download = filename;
       document.body.append(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      $('message').textContent = 'Saved ' + filename + '.';
     });
     show(location.hash.slice(1));
     $('builder').hidden = false;
