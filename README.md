@@ -1,5 +1,7 @@
 # VeriWeb
 
+[Prepare a hosted check](https://m1vj.github.io/agentic-proof-web/tools/) for citations, quotes, SEC filings, package licenses or page metadata. Preview the input and price for free. Running an Actor on Apify is a separate paid step.
+
 Check release material before it ships, and keep a receipt you can verify yourself.
 
 [Try the workbench](https://m1vj.github.io/agentic-proof-web/#workbench) without an API

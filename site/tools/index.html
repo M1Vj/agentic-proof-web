@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-Ihzuvcq8bbAurK6ns4+kJrpJAu/4oBqt3lWWgyYtx/E='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="x-dns-prefetch-control" content="off">
+  <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
+  <title>Actor input builder · VeriWeb</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle fill='%230b5d4b' cx='16' cy='16' r='16'/%3E%3Cpath d='M8 16l5 5 11-11' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f7f5ef; --sheet: #fffefa; --ink: #132d28; --quiet: #4c605a;
+      --seal: #0b5d4b; --mint: #dcf1e6; --line: #c5d1c8; --error: #a12617;
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      --mono: ui-monospace, "SF Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.5 system-ui, sans-serif }
+    h1, h2, h3, p, pre, figure { margin: 0 }
+    h1, h2, .brand { font-family: var(--serif); line-height: 1.07; letter-spacing: -.035em }
+    a, button { color: var(--seal); text-underline-offset: .21em }
+    button, input, select, textarea { font: inherit; color: inherit }
+    button, select { cursor: pointer }
+    :focus-visible { outline: 3px solid #125aaf; outline-offset: 4px }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+    .wrap { max-width: 1176px; margin: auto; width: 92% }
+    .bar, .brand, .local, .intro, .row, .action, .actions { display: flex; align-items: center }
+    .bar, .intro, .row { justify-content: space-between; gap: 1rem }
+    .bar { border-bottom: 1px solid var(--line); min-height: 72px }
+    .brand { gap: .5rem; font-size: 1.65rem; color: var(--ink); text-decoration: none; font-weight: bold }
+    .local { gap: .4rem; color: var(--quiet); font-size: .88rem }
+    .intro { padding: 1.35rem 0 1.6rem }
+    h1 { font-size: clamp(2.05rem, 4.7vw, 3.8rem); font-weight: 500; text-wrap: balance }
+    .intro p { margin-top: .8rem; font-size: clamp(1rem, 1.5vw, 1.15rem); color: var(--quiet); max-width: 58ch }
+    .art { width: 19%; max-width: 196px; flex-shrink: 0; color: var(--ink) }
+    .tasks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px }
+    .tasks button {
+      display: flex; align-items: center; gap: .8rem; text-align: left; background: #e6e8df;
+      padding: 1.05rem clamp(.5rem, 1.28vw, 1.3rem); border: 0; border-radius: 12px 12px 0 0;
+      font-size: .96rem; font-weight: 650; line-height: 1.3;
+    }
+    .tasks button:hover { background: #d6e4db }
+    .tasks button[aria-pressed="true"] { background: var(--seal); color: white }
+    .tasks svg { width: 1.65rem; flex-shrink: 0 }
+    .tasks small { display: block; margin-top: .2rem; font-weight: 450; font-size: .82rem }
+    .tasks button:focus-visible { position: relative; z-index: 1 }
+    .compact { display: none }
+    .folder {
+      display: grid; grid-template-columns: 1.08fr 1fr; align-items: start;
+      border-top: 5px solid var(--seal); background: var(--sheet); border-radius: 0 0 12px 12px;
+      box-shadow: 0 2px 0 #c9d0c7, 0 10px 24px #203f3210; padding: clamp(1.5rem, 3vw, 2.65rem);
+      gap: clamp(2rem, 5vw, 5rem);
+    }
+    .folder > * { min-width: 0 }
+    .row { flex-wrap: wrap }
+    .tasks button, .folder h2 { overflow-wrap: anywhere }
+    .tasks button { min-width: 0 }
+    #directory li { padding: .35rem 0 }
+    h2 { font-size: clamp(2rem, 2.8vw, 2.6rem) }
+    h3 { font-size: 1.05rem; font-weight: 650 }
+    .summary { margin: .65rem 0 1.3rem; max-width: 48ch }
+    .muted, .summary, .hint, figcaption { color: var(--quiet) }
+    .muted, .hint, figcaption, #message, .event { font-size: .88rem }
+    .reset { border: 0; background: transparent; text-decoration: underline; color: var(--seal); font-size: .88rem; padding: .65rem 0 }
+    .reset:hover { text-decoration-thickness: 2px }
+    label { display: block; font-size: .95rem; font-weight: 620; margin-bottom: .35rem }
+    input, textarea, select {
+      display: block; width: 100%; min-width: 0; border: 1px solid #8a9f96; border-radius: 6px;
+      background: white; padding: .63rem .8rem; min-height: 46px;
+    }
+    textarea { resize: vertical }
+    .field + .field { margin-top: .9rem }
+    .hint, .error { margin-top: .36rem }
+    .hint:empty, .error:empty, #message:empty { display: none }
+    .error { font-size: .91rem; color: var(--error) }
+    [aria-invalid="true"] { border-color: var(--error); background: #fff5f1 }
+    .sample { margin-top: 1.55rem; border-top: 1px solid var(--line); padding-top: 1rem }
+    figcaption { font-weight: 620 }
+    #free-route { margin: .65rem 0; padding-left: .8rem; border-left: 3px solid var(--seal) }
+    .sample summary { cursor: pointer; color: var(--seal); font-weight: 600 }
+    .sample pre { margin: .55rem 0; font-size: .85rem; color: var(--seal) }
+    pre { font: .84rem/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2 }
+    .ticket { overflow-wrap: anywhere; background: var(--mint); border-radius: .6rem .6rem 0 0; position: relative }
+    .ticket::after {
+      position: absolute; content: ""; left: 0; width: 100%; top: calc(100% - 1px); height: 9px;
+      background: linear-gradient(135deg, var(--mint) 50%, transparent 51%) left top/16px 100%,
+                  linear-gradient(225deg, var(--mint) 50%, transparent 51%) left top/16px 100%;
+    }
+    .ticket section { padding: 1rem clamp(1rem, 2.1vw, 1.7rem) }
+    .json {
+      margin: .8rem 0; background: #f7fdf9; border-radius: 5px; padding: .85rem 1rem;
+      max-height: 9rem; overflow: auto; border: 1px solid #bfdccc; user-select: all;
+    }
+    .actions { gap: .65rem; flex-wrap: wrap }
+    .action {
+      background: transparent; border: 1px solid var(--seal); border-radius: 6px; padding: .58rem .9rem;
+      font-size: .94rem; color: var(--seal); font-weight: 650; gap: .55rem;
+      min-height: 44px; justify-content: center; text-decoration: none;
+    }
+    .actions button { flex: 1 1 auto }
+    .action:hover:not(:disabled) { background: #fff9 }
+    .action:disabled { opacity: .45; cursor: not-allowed }
+    #message:not(:empty) { margin-top: .6rem }
+    .hosted { border-top: 2px dashed #9bbfaf; position: relative }
+    .hosted::before, .hosted::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--sheet); top: -10px }
+    .hosted::before { left: -9px }
+    .hosted::after { right: -9px }
+    .price { font-size: 1.5rem; line-height: 1.25; font-variant-numeric: tabular-nums; letter-spacing: -.04em }
+    .event { overflow-wrap: anywhere; color: var(--quiet) }
+    .instructions { font-size: .94rem; margin: .8rem 0 .95rem }
+    .action.primary { color: white; background: var(--seal); min-height: 50px; font-size: 1rem }
+    .action.primary:hover { background: #064337 }
+    footer { padding: 1.5rem 0 2.5rem; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap }
+    @media (max-width: 990px) {
+      .tasks button { flex-direction: column; text-align: center; gap: .45rem; padding: .8rem .35rem }
+      .tasks svg { width: 1.35rem }
+      .art { width: 20% }
+      .folder { grid-template-columns: 1fr 1fr; gap: 1.4rem }
+      .actions { gap: .45rem }
+      .action { padding: .55rem .65rem }
+    }
+    @media (max-width: 760px) {
+      .wrap { max-width: 570px }
+      .art, .tasks { display: none }
+      .intro { padding: 1.5rem 0 }
+      .compact { display: block; padding-bottom: .8rem }
+      .compact select { color: var(--seal); font-weight: 650; border-color: var(--seal) }
+      .folder { grid-template-columns: minmax(0,1fr); padding: clamp(1rem, 4vw, 1.55rem); padding-bottom: 1.85rem }
+      .bar { min-height: 60px }
+      .brand { font-size: 1.42rem }
+      .local { font-size: .8rem }
+      .row { gap: .4rem }
+      .ticket section { padding: 1rem }
+      .json { padding: .75rem; font-size: .8rem }
+      .sample { margin-top: 1.1rem }
+      .action.primary { font-size: .94rem }
+    }
+  </style>
+</head>
+<body>
+  <header class="wrap bar">
+    <a class="brand" href="../" aria-label="VeriWeb home">
+      <svg width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle cx="16" cy="16" r="14.5" stroke-width="1.5"/><circle cx="16" cy="16" r="11" stroke-dasharray="1.5 2.2"/>
+        <path d="M10 16.5l4.2 4.2L22.5 12" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>VeriWeb
+    </a>
+    <span class="local">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+      Local input builder
+    </span>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div>
+        <h1>What do you need to check?</h1>
+        <p>Build a request for free. Your data stays in this tab until you paste it into Apify for a paid run.</p>
+      </div>
+      <svg class="art" viewBox="0 0 260 150" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+        <defs>
+          <pattern id="hatch" patternUnits="userSpaceOnUse" width="5" height="5"><path d="m0 5 5-5" stroke-width="1"/></pattern>
+        </defs>
+        <path d="M25 117 139 81l94 29-119 34z" stroke="none" fill="url(#hatch)"/>
+        <path d="m29 94 99-31 98 31v16l-99 30-98-31z" fill="#0b5d4b"/>
+        <path d="m29 94 98 30 99-30M127 124v16"/>
+        <path d="m41 87 96-29 81 25v12l-95 29-82-25z" fill="#fffefa"/>
+        <path d="m41 87 82 25 95-29M123 112v12m-73-28 60 18m27 0 69-21" stroke-width="1.4"/>
+        <path d="m28 72 102-31 95 28-102 32z" fill="#b4dccb"/>
+        <path d="M69 73V14l7 4 7-4 7 4 7-4 7 4 7-4 7 4 7-4 7 4 7-4 7 4 7-4 7 4 7-4v59l-49 14z" fill="#fffefa" transform="rotate(-9 118 50)"/>
+        <g transform="rotate(-9 118 50)">
+          <path d="M83 32h37m-37 9h66m-66 9h53m-53 9h43"/><path d="M83 68h26" stroke="#0b5d4b" stroke-width="4"/>
+        </g>
+        <path d="m183 63 36 21a7 7 0 0 1-8 12l-36-21z" fill="#f4ac73"/>
+        <circle cx="164" cy="50" r="32" fill="#0b5d4b"/><circle cx="164" cy="50" r="25" fill="#dcf1e6"/>
+        <path d="m152 50 8 8 16-17" stroke="#0b5d4b" stroke-width="4"/>
+        <path d="m203 28 12-7m-7 21 17-1m-20 15 9 4M46 51l-11-4m14-7-6-10"/>
+      </svg>
+    </div>
+    <section id="directory" aria-label="Apify store listings">
+      <h2>Browse the Actors on Apify</h2>
+      <p>Enable JavaScript for the local input builder. Each link opens a listing in a new tab.</p>
+      <ul>
+        <li><a id="store-citepulse" href="https://apify.com/m1vj/citepulse-mcp" target="_blank" rel="noopener noreferrer">CitePulse — verify a citation</a></li>
+        <li><a id="store-proofgate" href="https://apify.com/m1vj/proofgate-mcp" target="_blank" rel="noopener noreferrer">ProofGate — match a quote</a></li>
+        <li><a id="store-edgarpulse" href="https://apify.com/m1vj/edgarpulse-mcp" target="_blank" rel="noopener noreferrer">EdgarPulse — find SEC filings</a></li>
+        <li><a id="store-pkgguard" href="https://apify.com/m1vj/pkgguard-mcp" target="_blank" rel="noopener noreferrer">PkgGuard — log a license</a></li>
+        <li><a id="store-stacklens" href="https://apify.com/m1vj/stacklens-mcp" target="_blank" rel="noopener noreferrer">StackLens — review page SEO</a></li>
+      </ul>
+    </section>
+    <div id="builder" hidden>
+      <div id="tasks" class="tasks" role="group" aria-label="Choose a task"></div>
+      <div class="compact">
+        <label for="picker">Choose a task</label>
+        <select id="picker"></select>
+      </div>
+      <div class="folder">
+        <section aria-labelledby="name">
+          <div class="row">
+            <h2 id="name"></h2>
+            <button id="reset" class="reset" type="button">Reset to example</button>
+          </div>
+          <p class="summary" id="summary" aria-live="polite"></p>
+          <p id="free-route" hidden>Exact matching is free here. For a free receipt, use the <a href="../#workbench">VeriWeb workbench</a>. Apify is optional for hosted automation.</p>
+          <div id="fields"></div>
+          <p id="hint" class="hint" aria-live="polite"></p>
+          <details class="sample">
+            <summary>How to read an illustrative result</summary>
+            <pre id="sample"></pre>
+            <p class="muted" id="reading"></p>
+          </details>
+        </section>
+        <aside class="ticket" aria-label="Actor input and pricing">
+          <section aria-labelledby="input-heading">
+            <h3 id="input-heading">Your Apify input</h3>
+            <pre class="json" id="json" tabindex="0" aria-label="JSON input preview"></pre>
+            <div class="actions">
+              <button class="action" type="button" id="copy">
+                <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H2V2h11v2"/></svg>Copy JSON
+              </button>
+              <button class="action" type="button" id="save">
+                <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><path d="M10 1v12m-5-5 5 5 5-5M2 13v5h16v-5"/></svg>Save file
+              </button>
+            </div>
+            <p id="message" role="status"></p>
+          </section>
+          <section class="hosted" aria-label="Paid execution on Apify">
+            <div class="row"><h3>Hosted run</h3><span><strong class="price" id="price"></strong> / event</span></div>
+            <p class="event" id="event"></p>
+            <p class="instructions">Paste the JSON into Apify’s input editor. Confirm the price and spending limit before running.</p>
+            <a id="listing" class="action primary" target="_blank" rel="noopener noreferrer">
+              <span id="cta"></span><span class="sr-only"> (opens in a new tab)</span>
+              <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M5 15 16 4M6 4h10v10"/></svg>
+            </a>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+  <footer class="wrap muted">
+    <p>USD event prices checked against Apify on December 15, 2026. Confirm current terms before running.</p>
+    <a href="../">Back to VeriWeb</a>
+  </footer>
+  <script>
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const tasks = {
+      citepulse: {
+        name: 'CitePulse', task: 'Verify a citation', icon: 'M5 4h14v16H5z M9 9h6 M9 13h4 M9 17h6 M3 8h3 M3 12h3 M3 16h3',
+        tool: 'verify_doi_and_citation', event: 'citation-verify', price: '0.010',
+        summary: 'Does the DOI point to the paper you cited? Compare your draft title with the record in academic indexes.',
+        fields: [
+          {key: 'doi', label: 'DOI or doi.org link', example: '10.1038/nature14539', limit: 542},
+          {key: 'title', label: 'Title in your bibliography (optional)', example: 'Deep learning', limit: 500, optional: true}
+        ],
+        build({doi, title}, error) {
+          let id = doi.trim();
+          if (/^https?:\/\/(?:dx\.)?doi\.org\//i.test(id)) {
+            try {
+              id = /[?#]/.test(id) ? '' : decodeURIComponent(id.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ''));
+            } catch { id = ''; }
+          } else {
+            id = id.replace(/^doi:\s*/i, '');
+          }
+          if (id.split('/').some(part => part === '.' || part === '..')) id = '';
+          id = id.replace(/[.,;]+$/, '');
+          if (id.length > 512 || !/^10\.\d{4,}(?:\.\d+)*\/[^\s\p{Cc}\p{Cs}\\]+$/u.test(id)) {
+            error('doi', 'Enter a complete DOI, such as 10.1234/example.09, without link parameters.');
+          }
+          if (/[\p{Cc}\p{Cs}]/u.test(title)) error('title', 'Remove control characters from the title.');
+          return title.trim() ? {doi: id, title: title.trim()} : {doi: id};
+        },
+        hint: 'Try the Nature review by LeCun and colleagues or paste your own DOI. Partial receipts can also be billed.',
+        sample: {verdict: 'mismatch', match: 'doi', field_status: {title: 'mismatch'}},
+        reading: 'A DOI can resolve even if the title is wrong. Check the indexed title before submitting your bibliography.'
+      },
+      proofgate: {
+        name: 'ProofGate', task: 'Match a quote', icon: 'M4 5h6v7l-4 6H3l3-6H4z M15 5h6v7l-4 6h-3l3-6h-2z',
+        tool: 'verify_claim_grounding', event: 'grounding-check', price: '0.005',
+        summary: 'Check whether a quotation appears word for word in your source.',
+        fields: [
+          {key: 'source', label: 'Source excerpt', rows: 3, example: 'The new reading room opens on Friday. Admission is free.', limit: 20000},
+          {key: 'quote', label: 'Exact quote', rows: 2, example: 'Admission is free.', limit: 2000}
+        ],
+        build({source, quote}) {
+          return {
+            sources: [{id: 's1', text: source}],
+            claims: [{claim_id: 'c1', source_id: 's1', verbatim_quote: quote}],
+            normalize_whitespace: false
+          };
+        },
+        hint: 'Use text you can share with Apify. Check punctuation and spaces, too.',
+        sample: {status: 'pass', summary: '1 of 1 quotes found verbatim.'},
+        reading: 'A match confirms the wording. Read the surrounding passage to judge whether the quote supports the claim.'
+      },
+      edgarpulse: {
+        name: 'EdgarPulse', task: 'Find SEC filings', icon: 'M3 9l9-6 9 6z M6 12v6 M12 12v6 M18 12v6 M3 21h18',
+        tool: 'lookup_company_filings', event: 'sec-filings-lookup', price: '0.010',
+        summary: 'Pull recent filings for one company. Follow the EDGAR links in the receipt to read the original reports.',
+        fields: [
+          {key: 'company', label: 'Ticker or SEC CIK', example: 'AAPL', limit: 15},
+          {key: 'form', label: 'Filing type', options: {'10-K': '10-K · Annual report', '10-Q': '10-Q · Quarterly report', '8-K': '8-K · Current report'}, example: '10-K'},
+          {key: 'count', label: 'Maximum filings (1–100)', example: '3', numeric: true}
+        ],
+        build({company, form, count}, error) {
+          const id = company.trim().toUpperCase();
+          const cik = /^(?:CIK)?(\d+)$/.exec(id);
+          if (cik ? cik[1].length > 10 || !Number(cik[1]) : !/^[A-Z][A-Z0-9]{0,9}([.-][A-Z0-9]{1,4})?$/.test(id)) {
+            error('company', 'Use a ticker or a positive CIK of up to 10 digits.');
+          }
+          if (!/^(?:[1-9]\d?|100)$/.test(count.trim())) error('count', 'Enter a whole number from 1 to 100.');
+          return {ticker_or_cik: id, form_types: [form], limit: Number(count)};
+        },
+        hint: 'Use Apple’s ticker or enter your own. A receipt with no matching filings can be billed.',
+        sample: {status: 'pass', summary: 'Found 3 annual filings for Example Co.'},
+        reading: 'One lookup can return several filings. The event price applies to the lookup, regardless of how many reports you request.'
+      },
+      pkgguard: {
+        name: 'PkgGuard', task: 'Log a license', icon: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M8 4.5l9 5',
+        tool: 'audit_package', event: 'package-audit', price: '0.005',
+        summary: 'Record a public npm package’s declared license for your inventory. Pin the version to match your release.',
+        fields: [
+          {key: 'pkg', label: 'Public npm package', example: 'zod', limit: 214},
+          {key: 'version', label: 'Exact version', example: '3.24.1', limit: 128}
+        ],
+        build({pkg, version}, error) {
+          const name = pkg.trim();
+          if (!/^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/.test(name) || name.includes('..')) {
+            error('pkg', 'Use a lowercase npm name like paper-kit or @example/paper-kit.');
+          }
+          const v = version.trim();
+          if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i.test(v)) {
+            error('version', 'Use a specific version such as 1.2.0, without ^ or ~.');
+          }
+          return {ecosystem: 'npm', name, version: v, include_scorecard: false};
+        },
+        hint: 'Choose a version you use. The hosted package report also includes advisory and release metadata. Missing versions can be billed.',
+        sample: {summary: 'zod@3.24.1 · declared license MIT'},
+        reading: 'Keep the version with the license entry. Confirm the license terms in the package before reuse.'
+      },
+      stacklens: {
+        name: 'StackLens', task: 'Review page SEO', icon: 'M3 4h18v16H3z M3 9h18 M6 6.5h.2 M9 6.5h.2 M7 13h10 M7 16h6',
+        tool: 'audit_ai_readiness', event: 'ai-readiness-check', price: '0.005',
+        summary: 'Review a draft’s canonical link, Open Graph tags and heading structure before publication. Use an HTML excerpt from your editor.',
+        fields: [
+          {key: 'html', label: 'Draft HTML', rows: 7, limit: 20000, example: '<head>\n  <title>Field notes</title>\n  <meta property="og:title" content="Field notes">\n</head>\n<body><h1>Field notes</h1></body>'}
+        ],
+        build({html}, error) {
+          if (!/<(?:head|title|meta|link|h[1-6])(?:\s|>)/i.test(html)) error('html', 'Paste HTML with a title, metadata or heading tag. A web address alone won’t work.');
+          return {fixture: {url: 'https://example.invalid/draft', html}};
+        },
+        hint: 'This uses a fixed placeholder address. The Actor reads the supplied HTML offline. Remove private draft material before sharing.',
+        sample: {summary: 'Open Graph title present. Canonical link missing.'},
+        reading: 'Check the canonical URL in your publishing template. Site-wide files are outside this draft, so interpret the full readiness score with care.'
+      }
+    };
+
+    const drafts = new Map();
+    const controls = new Map();
+    let current;
+    let payload = '';
+    function refresh() {
+      const task = tasks[current];
+      const values = {};
+      const errors = new Map();
+      function error(key, reason) {
+        if (!errors.has(key)) errors.set(key, reason);
+      }
+      for (const field of task.fields) {
+        const value = controls.get(field.key).value;
+        values[field.key] = value;
+        if (!field.optional && !value.trim()) error(field.key, 'Fill in this field to prepare your input.');
+        if (field.limit && value.length > field.limit) error(field.key, 'Shorten this field to ' + field.limit + ' characters or fewer.');
+        if (field.options && !Object.hasOwn(field.options, value)) error(field.key, 'Choose a filing type.');
+      }
+      drafts.set(current, values);
+      const args = task.build(values, error);
+      for (const [key, input] of controls) {
+        input.setAttribute('aria-invalid', String(errors.has(key)));
+        $('error-' + key).textContent = errors.get(key) || '';
+      }
+      $('hint').textContent = task.hint;
+      if (current === 'proofgate' && !errors.size) {
+        const position = values.source.indexOf(values.quote);
+        const result = position < 0 ? 'No exact match in this excerpt.' : 'Exact match at offset ' + position + ' (zero-based UTF-16).';
+        $('hint').textContent = 'Free local check — ' + result + ' ' + task.hint;
+      }
+      payload = errors.size ? '' : JSON.stringify({tool: task.tool, arguments: args}, null, 2);
+      $('json').textContent = payload || 'Check the highlighted fields to preview your input.';
+      $('copy').disabled = $('save').disabled = !payload;
+      $('message').textContent = '';
+    }
+
+    function show(key) {
+      current = Object.hasOwn(tasks, key) ? key : 'citepulse';
+      const task = tasks[current];
+      for (const button of $('tasks').children) {
+        button.setAttribute('aria-pressed', String(button.value === current));
+      }
+      $('picker').value = current;
+      $('name').textContent = task.name;
+      $('summary').textContent = task.summary;
+      $('free-route').hidden = current !== 'proofgate';
+      $('sample').textContent = JSON.stringify(task.sample, null, 2);
+      $('reading').textContent = task.reading;
+      $('price').textContent = '$' + task.price;
+      $('event').textContent = 'Apify event · ' + task.event;
+      $('listing').href = $('store-' + current).href;
+      $('cta').textContent = 'Open ' + task.name + ' on Apify';
+      controls.clear();
+      $('fields').replaceChildren();
+      for (const field of task.fields) {
+        const box = document.createElement('div');
+        box.className = 'field';
+        const label = document.createElement('label');
+        label.textContent = field.label;
+        const input = document.createElement(field.options ? 'select' : field.rows ? 'textarea' : 'input');
+        input.id = label.htmlFor = 'input-' + field.key;
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        input.setAttribute('autocapitalize', 'off');
+        if (field.rows) input.rows = field.rows;
+        if (field.numeric) input.inputMode = 'numeric';
+        if (field.options) {
+          for (const [value, text] of Object.entries(field.options)) input.add(new Option(text, value));
+        }
+        input.value = drafts.get(current)?.[field.key] ?? field.example;
+        const warning = document.createElement('p');
+        warning.id = 'error-' + field.key;
+        warning.className = 'error';
+        warning.setAttribute('aria-live', 'polite');
+        input.setAttribute('aria-describedby', warning.id);
+        input.required = !field.optional;
+        input.addEventListener('input', refresh);
+        controls.set(field.key, input);
+        box.append(label, input, warning);
+        $('fields').append(box);
+      }
+      refresh();
+    }
+
+    for (const [key, task] of Object.entries(tasks)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.value = key;
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const path = document.createElementNS(svg.namespaceURI, 'path');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      path.setAttribute('d', task.icon);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '1.7');
+      path.setAttribute('stroke-linejoin', 'round');
+      svg.append(path);
+      const label = document.createElement('span');
+      const name = document.createElement('small');
+      name.textContent = task.name;
+      label.append(task.task, name);
+      button.append(svg, label);
+      button.addEventListener('click', () => { location.hash = key; });
+      $('tasks').append(button);
+      $('picker').add(new Option(task.task + ' · ' + task.name, key));
+    }
+    $('picker').addEventListener('change', () => { location.hash = $('picker').value; });
+    window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+    $('reset').addEventListener('click', () => {
+      drafts.delete(current);
+      show(current);
+      $('message').textContent = 'Example loaded.';
+    });
+    $('copy').addEventListener('click', async () => {
+      if (!payload) return;
+      const requested = payload;
+      try {
+        await navigator.clipboard.writeText(requested);
+        if (requested === payload) $('message').textContent = 'Copied. Paste this input into ' + tasks[current].name + ' on Apify.';
+      } catch {
+        if (requested !== payload) return;
+        $('message').textContent = 'Clipboard unavailable. Copy the selected JSON manually or save the file.';
+        $('json').focus();
+        window.getSelection()?.selectAllChildren($('json'));
+      }
+    });
+    $('save').addEventListener('click', () => {
+      if (!payload) return;
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(new Blob([payload], {type: 'application/json'}));
+      link.href = url;
+      link.download = current + '-input.json';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    show(location.hash.slice(1));
+    $('builder').hidden = false;
+    $('directory').hidden = true;
+  </script>
+</body>
+</html>
