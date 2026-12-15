@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -12,6 +13,37 @@ const prices = {
   pkgguard: ["package-audit", 0.005],
   stacklens: ["ai-readiness-check", 0.005],
 };
+
+const events = {
+  citepulse: ["citation-verify", "paper-search", "citation-graph", "reference-list-audit"],
+  proofgate: ["grounding-check", "email-auth-check", "web-release-check", "hreflang-cluster", "merchant-feed-check"],
+  edgarpulse: ["sec-filings-lookup", "sec-xbrl-financials", "sec-8k-events", "gleif-lei-verify"],
+  pkgguard: ["package-audit", "sbom-audit", "osv-batch-check", "package-compare"],
+  stacklens: ["tech-stack-check", "ai-readiness-check", "email-domain-check", "security-headers-check"],
+};
+
+// Exercise the same pure builders as the static page, without granting a DOM or network.
+const source = page.split("const tasks = ")[1].split("const drafts =")[0];
+const tasks = runInNewContext("const tasks = " + source + "\ntasks", {}, { timeout: 1000 });
+function build(name, overrides) {
+  const task = tasks[name];
+  const values = Object.fromEntries(task.fields.map(f => [f.key, f.example]));
+  return task.build({ ...values, ...overrides }, field => { throw Error(field); });
+}
+
+test("normalize real identifiers and reject malformed requests", () => {
+  expect(build("edgarpulse", { company: "cik0000320193" }).ticker_or_cik).toBe("CIK0000320193");
+  expect(build("citepulse", { doi: "https://doi.org/10.1038/nature14539" }).doi).toBe("10.1038/nature14539");
+  for (const [name, field, value] of [
+    ["edgarpulse", "company", "CIK000"], ["edgarpulse", "count", "101"],
+    ["citepulse", "doi", "https://doi.org/10.1234/../foo"], ["citepulse", "doi", "wrong"],
+    ["pkgguard", "version", "^1.0.0"], ["pkgguard", "pkg", "file:local"],
+    ["stacklens", "html", "https://example.org"],
+  ]) expect(() => build(name, { [field]: value })).toThrow(field);
+  const request = build("proofgate", { source: "🌿 Open", quote: "Open" });
+  expect(request.normalize_whitespace).toBe(false);
+  expect(request.sources[0].text.indexOf(request.claims[0].verbatim_quote)).toBe(3);
+});
 
 test("the builder script can run under the locked content policy", () => {
   const js = page.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -30,8 +62,9 @@ for (const [name, [event, usd]] of Object.entries(prices)) {
   test(name + " links to the intended Actor and lists its verified event price", async () => {
     const url = "https://apify.com/m1vj/" + name + "-mcp";
     expect(page).toContain('id="store-' + name + '" href="' + url + '"');
-    const block = page.split("      " + name + ": {")[1].split("        fields:")[0];
-    expect(block).toContain("event: '" + event + "', price: '" + usd.toFixed(3) + "'");
+    expect(tasks[name].event).toBe(event);
+    expect(tasks[name].price).toBe(usd.toFixed(3));
+    expect(build(name, {})).toBeDefined();
     if (process.env.APIFY_PRICES_LIVE === "1") {
       const response = await fetch("https://api.apify.com/v2/acts/m1vj~" + name + "-mcp", {
         signal: AbortSignal.timeout(8000),
@@ -41,7 +74,9 @@ for (const [name, [event, usd]] of Object.entries(prices)) {
       expect(actor.isPublic).toBe(true);
       const active = actor.pricingInfos.filter(p => Date.parse(p.startedAt) <= Date.now()
         && (!p.endedAt || Date.parse(p.endedAt) > Date.now())).at(-1);
-      expect(active.pricingPerEvent.actorChargeEvents[event].eventPriceUsd).toBe(usd);
+      const charges = active.pricingPerEvent.actorChargeEvents;
+      expect(Object.keys(charges).sort()).toEqual([...events[name]].sort());
+      expect(charges[event].eventPriceUsd).toBe(usd);
     }
   }, 10000);
 }

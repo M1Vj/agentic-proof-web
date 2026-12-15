@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-Ihzuvcq8bbAurK6ns4+kJrpJAu/4oBqt3lWWgyYtx/E='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-+eLRtudvWn8JGPjUUkK+dZqWxQrSrZ4Q5+bszrchGNA='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -206,7 +206,7 @@
           <p class="summary" id="summary" aria-live="polite"></p>
           <p id="free-route" hidden>Exact matching is free here. For a free receipt, use the <a href="../#workbench">VeriWeb workbench</a>. Apify is optional for hosted automation.</p>
           <div id="fields"></div>
-          <p id="hint" class="hint" aria-live="polite"></p>
+          <p id="hint" class="hint"></p>
           <details class="sample">
             <summary>How to read an illustrative result</summary>
             <pre id="sample"></pre>
@@ -230,7 +230,7 @@
           <section class="hosted" aria-label="Paid execution on Apify">
             <div class="row"><h3>Hosted run</h3><span><strong class="price" id="price"></strong> / event</span></div>
             <p class="event" id="event"></p>
-            <p class="instructions">Paste the JSON into Apify’s input editor. Confirm the price and spending limit before running.</p>
+            <p class="instructions">One request uses one listed event. Paste the JSON into Apify and check your plan, total and spending limit before running.</p>
             <a id="listing" class="action primary" target="_blank" rel="noopener noreferrer">
               <span id="cta"></span><span class="sr-only"> (opens in a new tab)</span>
               <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M5 15 16 4M6 4h10v10"/></svg>
@@ -292,7 +292,7 @@
             normalize_whitespace: false
           };
         },
-        hint: 'Use text you can share with Apify. Check punctuation and spaces, too.',
+        hint: 'Only paste text into Apify if you can share it.',
         sample: {status: 'pass', summary: '1 of 1 quotes found verbatim.'},
         reading: 'A match confirms the wording. Read the surrounding passage to judge whether the quote supports the claim.'
       },
@@ -380,14 +380,17 @@
       const args = task.build(values, error);
       for (const [key, input] of controls) {
         input.setAttribute('aria-invalid', String(errors.has(key)));
-        $('error-' + key).textContent = errors.get(key) || '';
+        const warning = $('error-' + key);
+        const message = errors.get(key) || '';
+        if (warning.textContent !== message) warning.textContent = message;
       }
-      $('hint').textContent = task.hint;
+      let hint = task.hint;
       if (current === 'proofgate' && !errors.size) {
         const position = values.source.indexOf(values.quote);
         const result = position < 0 ? 'No exact match in this excerpt.' : 'Exact match at offset ' + position + ' (zero-based UTF-16).';
-        $('hint').textContent = 'Free local check — ' + result + ' ' + task.hint;
+        hint = 'Free local check — ' + result + ' ' + task.hint;
       }
+      if ($('hint').textContent !== hint) $('hint').textContent = hint;
       payload = errors.size ? '' : JSON.stringify({tool: task.tool, arguments: args}, null, 2);
       $('json').textContent = payload || 'Check the highlighted fields to preview your input.';
       $('copy').disabled = $('save').disabled = !payload;
@@ -431,7 +434,10 @@
         const warning = document.createElement('p');
         warning.id = 'error-' + field.key;
         warning.className = 'error';
-        warning.setAttribute('aria-live', 'polite');
+        warning.setAttribute('aria-live', 'off');
+        input.addEventListener('blur', () => {
+          if (warning.textContent) $('message').textContent = warning.textContent;
+        });
         input.setAttribute('aria-describedby', warning.id);
         input.required = !field.optional;
         input.addEventListener('input', refresh);
