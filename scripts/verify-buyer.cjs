@@ -46,6 +46,9 @@ for(const width of [1120,800,375,360]){
   await page.waitForFunction(k=>document.querySelector('#listing').href==='https://apify.com/m1vj/'+k+'-mcp',key);
   await page.click('#reset');
   assert.equal(await page.locator('#free-route').isVisible(),key==='proofgate');
+  assert.equal(await page.locator('#ref-review').isVisible(),false);
+  assert.equal(await page.locator('#ticket-sample').isVisible(),false);
+  assert.equal(await page.textContent('#input-heading'),'Your Apify input');
   if(key==='proofgate'){
    await page.fill('#input-source','🌿 Open');await page.fill('#input-quote','Open');
    assert.match(await page.textContent('#hint'),/Free local check.*offset 3 /);
@@ -91,10 +94,38 @@ for(const width of [1120,800,375,360]){
   assert.ok(await page.isEnabled('#save'), key+' at '+width+'px: Reset missed after blur');
   assert.equal(await page.textContent('#message'),'Example loaded.');
  }
- // Check the direct bibliography link and a full paste from a spreadsheet.
+ // Check the direct bibliography link, sample export guard, local review, and a full paste from a spreadsheet.
  await page.goto("https://local.invalid/tools/#references");
  const list=page.locator('#input-references');
  await list.waitFor();
+ assert.equal(await page.locator('#ref-count').getAttribute('aria-live'),null);
+ assert.equal(await page.locator('#ref-review').getAttribute('aria-live'),null);
+ assert.equal(await page.textContent('#input-heading'),'Example Apify input');
+ assert.equal(await page.locator('#ref-sample-banner').isVisible(),true);
+ assert.equal(await page.locator('#ticket-sample').isVisible(),true);
+ assert.equal(await page.textContent('#copy-label'),'Copy example JSON');
+ assert.equal(await page.textContent('#save-label'),'Save example file');
+ assert.match(await page.textContent('#ref-count'),/2 of 25 references ready \(2 distinct\)/);
+ assert.match(await page.textContent('#ref-review-list'),/Optional titles missing:.*line 2/);
+ assert.match(await page.textContent('#ref-scope-note'),/does not verify whether DOIs exist/i);
+ const sampleBatch=await page.textContent('#json');
+ let accidentalSampleDownload=false;
+ const watchDownload=()=>{accidentalSampleDownload=true;};
+ page.on('download',watchDownload);
+ await page.click('#save');
+ await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('Built-in example is loaded'));
+ assert.equal(accidentalSampleDownload,false);
+ page.off('download',watchDownload);
+ const [sampleFile]=await Promise.all([page.waitForEvent('download'),page.click('#save')]);
+ assert.equal(sampleFile.suggestedFilename(),'citepulse-references-input.json');
+ assert.equal(fs.readFileSync(await sampleFile.path(),'utf8'),sampleBatch);
+ await sampleFile.delete();
+ await page.click('#copy');
+ await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('Copy example JSON again'));
+ await page.click('#copy');
+ await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('Clipboard unavailable'));
+ assert.equal(await page.evaluate(()=>window.getSelection().toString()),sampleBatch);
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'json');
  await page.locator('#reset').focus();
  await tabTo('mode-single');
  await tabTo('mode-references');
@@ -103,12 +134,39 @@ for(const width of [1120,800,375,360]){
  assert.equal(await page.textContent('#price'),'$0.020');
  assert.match(await page.textContent('#event'),/reference-list-audit/);
  assert.equal(await page.locator('#listing').getAttribute('href'),'https://apify.com/m1vj/citepulse-mcp');
+ // Blur announces concise status without shifting controls.
+ await page.keyboard.press('Tab');
+ assert.match(await page.textContent('#field-notice'),/2 of 25 references ready \(2 distinct\)/);
+ // Check normalized duplicates with blank lines, conflicting titles, missing title and exact unchanged output.
+ const reviewInput='10.1038/NATURE14539\tDeep learning\n\nhttps://doi.org/10.1038/nature14539.\tDifferent title\nDOI: 10.1038/nature12373';
+ await list.fill(reviewInput);
+ assert.equal(await page.locator('#ref-sample-banner').isVisible(),false);
+ assert.equal(await page.locator('#ticket-sample').isVisible(),false);
+ assert.equal(await page.textContent('#input-heading'),'Your Apify input');
+ assert.equal(await page.textContent('#copy-label'),'Copy JSON');
+ assert.equal(await page.textContent('#save-label'),'Save file');
+ assert.equal(await page.locator('#ref-count').getAttribute('data-state'),'warn');
+ assert.match(await page.textContent('#ref-count'),/3 of 25 references ready \(2 distinct/);
+ const reviewText=await page.textContent('#ref-review-list');
+ assert.match(reviewText,/10\.1038\/nature14539 \(lines 1, 3 · conflicting titles\)/);
+ assert.match(reviewText,/Optional titles missing:.*line 4/);
+ assert.deepEqual(JSON.parse(await page.textContent('#json')),{
+  tool:'check_reference_list',
+  arguments:{
+   references:[
+    {doi:'10.1038/nature14539',title:'Deep learning'},
+    {doi:'10.1038/nature14539',title:'Different title'},
+    {doi:'10.1038/nature12373'}
+   ]
+  }
+ });
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  const refs=Array.from({length:25},(_,i)=>({doi:'10.1234/paper'+i,title:'Café & research '+i}));
  const lines=refs.map(r=>'https://doi.org/'+r.doi+'\t'+r.title).join('\n');
  await list.fill(lines);
  const batch=await page.textContent('#json');
  assert.deepEqual(JSON.parse(batch),{tool:'check_reference_list',arguments:{references:refs}});
- assert.match(await page.textContent('#ref-count'),/25 of 25 references ready/);
+ assert.match(await page.textContent('#ref-count'),/25 of 25 references ready \(25 distinct\)/);
  await page.click('#copy');
  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('Clipboard unavailable'));
  assert.equal(await page.evaluate(()=>window.getSelection().toString()),batch);
@@ -130,6 +188,10 @@ for(const width of [1120,800,375,360]){
  await list.fill(lines);
  await page.click('#mode-single');
  await page.locator('#input-doi').waitFor();
+ assert.equal(await page.locator('#ref-review').isVisible(),false);
+ assert.equal(await page.locator('#ref-count').isVisible(),false);
+ assert.equal(await page.textContent('#field-notice'),'');
+ assert.equal(await page.textContent('#input-heading'),'Your Apify input');
  assert.equal(await page.textContent('#price'),'$0.010');
  assert.equal(JSON.parse(await page.textContent('#json')).tool,'verify_doi_and_citation');
  await page.click('#mode-references');
@@ -138,8 +200,9 @@ for(const width of [1120,800,375,360]){
  await list.fill('bad');
  await page.click('#reset');
  assert.ok(await page.isEnabled('#save'));
+ assert.equal(await page.locator('#ref-sample-banner').isVisible(),true);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- console.log('PASS width',width,'5 destinations, batch export and recovery, drafts, quote, keyboard focus, download, copy denial, malformed and empty input, recovery, fit');
+ console.log('PASS width',width,'5 destinations, sample guard, local review, batch export and recovery, drafts, quote, keyboard focus, download, copy denial, malformed and empty input, stale-state clearing, recovery, fit');
 }
 assert.deepEqual(errors,[]);
 console.log('PASS no CSP, JS or network errors');

@@ -37,12 +37,13 @@
         <p class="lede">VeriWeb runs deterministic release checks from your browser and hands back a SHA-256 receipt you can recompute yourself. Use the workbench with no account and no API key, or bring your own model key and let a four-agent network run the checks for you.</p>
         <p class="actions">
           <a class="button" href="#workbench">Open the workbench</a>
+          <a class="button quiet" href="./tools/#references">Review a DOI list</a>
           <a class="button quiet" href="./tools/">Explore hosted checks</a>
-          <a class="button quiet" href="#agents">Talk to the agents</a>
         </p>
         <ul class="facts">
           <li><strong>No backend of its own.</strong> Static files, served from a free host.</li>
           <li><strong>No key for the workbench.</strong> Two checks run live, free.</li>
+          <li><strong>Free DOI review.</strong> Spot repeats and missing titles in up to 25 references. Your list stays in this tab.</li>
           <li><strong>Your key stays in this tab.</strong> It goes to the model router you pick, and nowhere else.</li>
         </ul>
       </div>
@@ -323,8 +324,8 @@
           <pre class="endpoint"><code id="network-url"></code></pre>
         </div>
         <div>
-          <h3>Check a bibliography</h3>
-          <p><a href="./tools/#references">Prepare up to 25 DOIs</a> in your browser for free. An optional CitePulse audit on Apify costs $0.02 per event. Partial results can also be billed. Confirm the price before running.</p>
+          <h3>Review a DOI list</h3>
+          <p><a href="./tools/#references">Review up to 25 DOIs</a> for free. The browser checks formatting, duplicates and missing titles. To verify records against academic indexes, you can run CitePulse on Apify for $0.02 per batch. Partial results can also be billed. Confirm the total before running.</p>
           <h3>Other tools outside this workbench</h3>
           <p>These servers run separately. The agents on this page cannot call them.</p>
           <ul id="planned-list" class="planned"></ul>

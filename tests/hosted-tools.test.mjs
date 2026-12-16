@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const page = readFileSync(new URL("../site/tools/index.html", import.meta.url), "utf8");
+const home = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
 // Public Apify GET /v2/acts/m1vj~{name}-mcp, pricingInfos[].pricingPerEvent
 // actorChargeEvents, checked on 2026-12-15. Use APIFY_PRICES_LIVE=1 to refresh verification.
 const prices = {
@@ -26,7 +27,11 @@ const events = {
 
 // Exercise the same pure builders as the static page, without granting a DOM or network.
 const source = page.split("const tasks = ")[1].split("const drafts =")[0];
-const tasks = runInNewContext("const tasks = " + source + "\ntasks", {}, { timeout: 1000 });
+const { tasks, parseReferenceList } = runInNewContext(
+  "const tasks = " + source + "\n({ tasks, parseReferenceList })",
+  {},
+  { timeout: 1000 },
+);
 function build(name, overrides) {
   const task = tasks[name];
   const values = Object.fromEntries(task.fields.map(f => [f.key, f.example]));
@@ -279,13 +284,18 @@ function bootBuilder(initialHash = "") {
   for (const id of [
     "directory", "builder", "tasks", "picker", "name", "reset",
     "citepulse-modes", "mode-single", "mode-references", "summary",
-    "free-route", "fields", "ref-count", "field-notice", "hint",
-    "sample", "reading", "json", "copy", "save", "message",
+    "free-route", "fields", "ref-count", "ref-review", "ref-sample-banner",
+    "ref-review-list", "ref-scope-note", "field-notice", "hint",
+    "sample", "reading", "input-heading", "ticket-sample", "json",
+    "copy", "copy-label", "save", "save-label", "message",
     "price", "event", "hosted-instructions", "listing", "cta",
     "store-citepulse", "store-proofgate", "store-edgarpulse", "store-pkgguard", "store-stacklens",
   ]) {
     makeEl("div", id);
   }
+  byId.get("input-heading").textContent = "Your Apify input";
+  byId.get("copy-label").textContent = "Copy JSON";
+  byId.get("save-label").textContent = "Save file";
   byId.get("directory").hidden = false;
   byId.get("builder").hidden = true;
   byId.get("hosted-instructions").textContent =
@@ -337,15 +347,21 @@ function bootBuilder(initialHash = "") {
     setTimeout: () => 0,
   }, { timeout: 1000 });
 
+  const readText = el => el.textContent + el.children.map(readText).join("");
+
   return {
     byId,
     location,
     downloads,
+    readText,
     setClipboard(fn) { clipboardImpl = fn; },
     setField(id, value) {
       const el = byId.get(id);
       el.value = value;
       el.dispatch("input");
+    },
+    blurField(id) {
+      byId.get(id).dispatch("blur");
     },
   };
 }
@@ -375,9 +391,13 @@ test("builder preserves #citepulse default, supports #references direct link, in
   expect(defaultApp.byId.get("hosted-instructions").textContent).toContain("$0.020 for up to 25 references");
   expect(defaultApp.byId.get("hint").textContent).toContain("Crossref, OpenAlex and DataCite");
 
-  // Save uses distinct filename for DOI list vs single citation.
+  // Prefilled sample requires a deliberate second click before saving, using a distinct filename.
+  defaultApp.byId.get("save").click();
+  expect(defaultApp.downloads).toHaveLength(0);
+  expect(defaultApp.byId.get("message").textContent).toContain("Built-in example is loaded");
   defaultApp.byId.get("save").click();
   expect(defaultApp.downloads.at(-1)?.filename).toBe("citepulse-references-input.json");
+  expect(defaultApp.byId.get("message").textContent).toContain("Saved example as citepulse-references-input.json");
 
   // Edit DOI list, switch to single citation, confirm both drafts stay independent.
   defaultApp.setField("input-references", "10.1038/nature14539");
@@ -415,6 +435,7 @@ test("builder preserves #citepulse default, supports #references direct link, in
   let resolveCopy;
   direct.setClipboard(() => new Promise(resolve => { resolveCopy = resolve; }));
   direct.byId.get("copy").click();
+  direct.byId.get("copy").click();
   direct.setField("input-references", Array.from({ length: 26 }, (_, i) => `10.1038/nature${10000 + i}`).join("\n"));
   expect(direct.byId.get("copy").disabled).toBe(true);
   expect(direct.byId.get("save").disabled).toBe(true);
@@ -426,9 +447,207 @@ test("builder preserves #citepulse default, supports #references direct link, in
   await Promise.resolve();
   expect(direct.byId.get("message").textContent).toBe("");
 
-  // Switching to another Actor hides CitePulse mode toggle and reference counter.
+  // Switching to another Actor hides CitePulse mode toggle, review and reference counter.
   direct.location.hash = "#proofgate";
   expect(direct.byId.get("citepulse-modes").hidden).toBe(true);
   expect(direct.byId.get("ref-count").hidden).toBe(true);
+  expect(direct.byId.get("ref-review").hidden).toBe(true);
   expect(direct.byId.get("free-route").hidden).toBe(false);
+});
+
+test("parseReferenceList reports normalized duplicates with blank lines, conflicting/missing titles, and exact unchanged items", () => {
+  const input = [
+    "  DOI: 10.1038/NATURE14539.  \t  Deep learning  ",
+    "",
+    "https://doi.org/10.1038/nature14539\tRepresentation learning",
+    "   ",
+    "http://dx.doi.org/10.1038%2Fnature12373;,\t   ",
+    "10.1038/nature12373\tGenome sequence",
+    "10.1126/science.1234567",
+  ].join("\r\n");
+
+  const parsed = parseReferenceList(input);
+  expect(parsed.issues).toEqual([]);
+  expect(parsed.total).toBe(5);
+  expect(parsed.validCount).toBe(5);
+  expect(parsed.distinctCount).toBe(3);
+  expect(parsed.missingTitleLines).toEqual([5, 7]);
+  expect(parsed.duplicates).toEqual([
+    {
+      doi: "10.1038/nature14539",
+      lines: [1, 3],
+      titles: ["Deep learning", "Representation learning"],
+      hasConflictingTitles: true,
+      mixedTitles: false,
+    },
+    {
+      doi: "10.1038/nature12373",
+      lines: [5, 6],
+      titles: ["Genome sequence"],
+      hasConflictingTitles: false,
+      mixedTitles: true,
+    },
+  ]);
+  // Output order, duplicates and conflicting titles are never removed, reordered or collapsed.
+  expect(parsed.items).toEqual([
+    { doi: "10.1038/nature14539", title: "Deep learning" },
+    { doi: "10.1038/nature14539", title: "Representation learning" },
+    { doi: "10.1038/nature12373" },
+    { doi: "10.1038/nature12373", title: "Genome sequence" },
+    { doi: "10.1126/science.1234567" },
+  ]);
+
+  // Mixed invalid + duplicate lines still report exact valid/distinct counts and source lines without dropping invalid data.
+  const mixed = parseReferenceList("10.1038/nature14539\nnot-a-doi\n\nhttps://doi.org/10.1038/NATURE14539");
+  expect(mixed.total).toBe(3);
+  expect(mixed.validCount).toBe(2);
+  expect(mixed.distinctCount).toBe(1);
+  expect(mixed.issues).toHaveLength(1);
+  expect(mixed.issues[0].line).toBe(2);
+  expect(mixed.duplicates[0].lines).toEqual([1, 4]);
+  expect(mixed.missingTitleLines).toEqual([1, 4]);
+});
+
+test("references review avoids noisy per-keystroke live count, guards sample exports, recovers from invalid input, and clears stale state", async () => {
+  // Static accessibility check: #ref-count and #ref-review must not spam live announcements per keystroke.
+  expect(page).not.toMatch(/id="ref-count"[^>]*aria-live=/);
+  expect(page).not.toMatch(/id="ref-review"[^>]*(?:aria-live=|role="status")/);
+  expect(page).toContain('id="field-notice" role="status"');
+
+  const app = bootBuilder("#references");
+  const copied = [];
+  app.setClipboard(async text => { copied.push(text); });
+
+  // Sample is unmistakable before any handoff.
+  expect(app.byId.get("input-heading").textContent).toBe("Example Apify input");
+  expect(app.byId.get("ref-sample-banner").hidden).toBe(false);
+  expect(app.byId.get("ticket-sample").hidden).toBe(false);
+  expect(app.byId.get("copy-label").textContent).toBe("Copy example JSON");
+  expect(app.byId.get("save-label").textContent).toBe("Save example file");
+  expect(app.byId.get("ref-count").textContent).toContain("2 of 25 references ready (2 distinct)");
+  expect(app.readText(app.byId.get("ref-review-list"))).toContain("Optional titles missing: line 2");
+  expect(app.byId.get("ref-scope-note").textContent).toContain("Local format check only");
+  expect(app.byId.get("ref-scope-note").textContent).toContain("does not verify whether DOIs exist");
+
+  // Accidental sample click does not export, cross-action click does not confirm, deliberate second click succeeds.
+  const sampleJson = app.byId.get("json").textContent;
+  app.byId.get("save").click();
+  expect(app.downloads).toHaveLength(0);
+  expect(app.byId.get("message").textContent).toContain("Built-in example is loaded");
+  app.byId.get("copy").click();
+  expect(copied).toHaveLength(0);
+  expect(app.byId.get("message").textContent).toContain("Copy example JSON again");
+  app.byId.get("copy").click();
+  await Promise.resolve();
+  expect(copied).toEqual([sampleJson]);
+  expect(app.byId.get("message").textContent).toContain("Copied example JSON");
+  app.byId.get("save").click();
+  expect(app.downloads).toHaveLength(0);
+  app.byId.get("save").click();
+  expect(app.downloads).toHaveLength(1);
+  expect(app.downloads[0].filename).toBe("citepulse-references-input.json");
+
+  // Duplicates with blank lines, conflicting titles, missing titles, and blur status without per-keystroke chatter.
+  const reviewInput = [
+    "10.1038/NATURE14539\tDeep learning",
+    "",
+    "https://doi.org/10.1038/nature14539.\tDifferent title",
+    "10.1038/nature12373",
+  ].join("\n");
+  app.setField("input-references", reviewInput);
+  expect(app.byId.get("field-notice").textContent).toBe("");
+  expect(app.byId.get("input-heading").textContent).toBe("Your Apify input");
+  expect(app.byId.get("ref-sample-banner").hidden).toBe(true);
+  expect(app.byId.get("ticket-sample").hidden).toBe(true);
+  expect(app.byId.get("copy-label").textContent).toBe("Copy JSON");
+  expect(app.byId.get("save-label").textContent).toBe("Save file");
+  expect(app.byId.get("ref-count").dataset.state).toBe("warn");
+  expect(app.byId.get("ref-count").textContent).toContain("3 of 25 references ready (2 distinct");
+  const reviewText = app.readText(app.byId.get("ref-review-list"));
+  expect(reviewText).toContain("10.1038/nature14539 (lines 1, 3 · conflicting titles)");
+  expect(reviewText).toContain("kept unchanged in order");
+  expect(reviewText).toContain("Optional titles missing: line 4");
+  expect(JSON.parse(app.byId.get("json").textContent)).toEqual({
+    tool: "check_reference_list",
+    arguments: {
+      references: [
+        { doi: "10.1038/nature14539", title: "Deep learning" },
+        { doi: "10.1038/nature14539", title: "Different title" },
+        { doi: "10.1038/nature12373" },
+      ],
+    },
+  });
+
+  // Non-sample user input exports on a single click.
+  app.byId.get("save").click();
+  expect(app.downloads).toHaveLength(2);
+  app.byId.get("copy").click();
+  await Promise.resolve();
+  expect(copied).toHaveLength(2);
+
+  // Blur delivers accessible status summary.
+  app.blurField("input-references");
+  expect(app.byId.get("field-notice").textContent).toContain("3 of 25 references ready (2 distinct");
+  expect(app.byId.get("field-notice").textContent).toContain("10.1038/nature14539 (lines 1, 3 · conflicting titles)");
+  expect(app.byId.get("field-notice").textContent).toContain("Optional titles missing on line 4");
+
+  // Invalid input blocks export, shows valid vs distinct counts, and recovers cleanly when corrected.
+  app.setField("input-references", reviewInput + "\nnot-a-doi");
+  expect(app.byId.get("copy").disabled).toBe(true);
+  expect(app.byId.get("save").disabled).toBe(true);
+  expect(app.byId.get("ref-count").dataset.state).toBe("error");
+  expect(app.byId.get("ref-count").textContent).toContain("3 valid of 4 entered (2 distinct)");
+  expect(app.byId.get("json").textContent).toBe("Correct the fields with errors to preview your input.");
+  app.blurField("input-references");
+  expect(app.byId.get("field-notice").textContent).toContain("Line 5:");
+
+  app.setField("input-references", reviewInput);
+  expect(app.byId.get("copy").disabled).toBe(false);
+  expect(app.byId.get("save").disabled).toBe(false);
+  expect(app.byId.get("input-references").getAttribute("aria-invalid")).toBe("false");
+  expect(JSON.parse(app.byId.get("json").textContent).arguments.references).toHaveLength(3);
+
+  // Switching tasks clears all references review, sample banner, and status state without leaking.
+  app.byId.get("reset").click();
+  app.byId.get("save").click(); // arm sample action before switching away
+  app.blurField("input-references");
+  app.location.hash = "#proofgate";
+  expect(app.byId.get("ref-count").hidden).toBe(true);
+  expect(app.byId.get("ref-count").textContent).toBe("");
+  expect(app.byId.get("ref-count").dataset.state).toBeUndefined();
+  expect(app.byId.get("ref-review").hidden).toBe(true);
+  expect(app.byId.get("ref-review-list").children).toHaveLength(0);
+  expect(app.byId.get("ref-sample-banner").hidden).toBe(true);
+  expect(app.byId.get("ticket-sample").hidden).toBe(true);
+  expect(app.byId.get("input-heading").textContent).toBe("Your Apify input");
+  expect(app.byId.get("copy-label").textContent).toBe("Copy JSON");
+  expect(app.byId.get("save-label").textContent).toBe("Save file");
+  expect(app.byId.get("field-notice").textContent).toBe("");
+  expect(app.byId.get("message").textContent).toBe("");
+  // ProofGate single-click save works immediately (sample guard did not leak).
+  const beforeProofgateSave = app.downloads.length;
+  app.byId.get("save").click();
+  expect(app.downloads).toHaveLength(beforeProofgateSave + 1);
+  expect(app.downloads.at(-1)?.filename).toBe("proofgate-input.json");
+});
+
+test("homepage provides prominent ./tools/#references entry with accurate local vs optional Apify help", () => {
+  const hero = home.match(/<section class="hero"[\s\S]*?<\/section>/)?.[0] ?? "";
+  expect(hero).toContain('href="./tools/#references"');
+  expect(hero).toContain("Free DOI review");
+  expect(hero).toContain("25 references");
+  expect(home).toContain("CitePulse on Apify for $0.02 per batch");
+  expect(home).toContain("Partial results can also be billed");
+  expect(home).toContain("Confirm the total before running");
+  expect(home).not.toMatch(/\b(?:free Apify credit|refund guarantee|SLA)\b/i);
+});
+
+test("all repeated DOIs and missing title lines remain discoverable within the batch limit", () => {
+  const app = bootBuilder("#references");
+  const rows = Array.from({length: 25}, (_, i) => "10.1234/item" + (i % 5));
+  app.setField("input-references", rows.join("\n"));
+  const review = app.readText(app.byId.get("ref-review-list"));
+  expect(review).toContain("10.1234/item4 (lines 5, 10, 15, 20, 25)");
+  expect(review).toContain("23, 24, 25");
+  expect(JSON.parse(app.byId.get("json").textContent).arguments.references.map(r => r.doi)).toEqual(rows);
 });

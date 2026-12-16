@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-tJhgDQG+Vk1+Ky1HRS7+zEEp4Qy9w+uTYWgZqo4Vv6U='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-JURYBH0BzZcKhKf+oU2KyX4mJdWy8SA6TgmRIcOFk+w='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -14,6 +14,7 @@
       color-scheme: light;
       --paper: #f7f5ef; --sheet: #fffefa; --ink: #132d28; --quiet: #4c605a;
       --seal: #0b5d4b; --mint: #dcf1e6; --line: #c5d1c8; --error: #a12617;
+      --warn: #7a4400; --warn-bg: #fdf2dc; --warn-line: #dfc186;
       --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
       --mono: ui-monospace, "SF Mono", Consolas, monospace;
     }
@@ -69,7 +70,22 @@
     .modes button[aria-pressed="true"] { background: var(--seal); color: white }
     .modes button:focus-visible { position: relative; z-index: 1 }
     .count { margin-top: .65rem; font-size: .9rem; font-weight: 600; color: var(--seal); font-variant-numeric: tabular-nums }
+    .count[data-state="warn"] { color: var(--warn) }
     .count[data-state="error"] { color: var(--error) }
+    .review {
+      margin-top: .55rem; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 6px;
+      background: var(--paper); font-size: .86rem; line-height: 1.45; overflow-wrap: anywhere;
+    }
+    .review-sample, .sample-banner {
+      padding: .5rem .7rem; border-radius: 5px; border: 1px solid var(--warn-line);
+      background: var(--warn-bg); color: var(--warn); font-size: .85rem; font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .review-sample { margin-bottom: .55rem }
+    .sample-banner { margin-top: .55rem }
+    .review-list { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem }
+    .review-list li[data-tone="warn"] { color: var(--warn) }
+    .review-scope { margin-top: .55rem; padding-top: .5rem; border-top: 1px solid var(--line); color: var(--quiet); font-size: .82rem }
     .tasks button, .folder h2 { overflow-wrap: anywhere }
     .tasks button { min-width: 0 }
     #directory li { padding: .35rem 0 }
@@ -225,7 +241,12 @@
           <p class="summary" id="summary" aria-live="polite"></p>
           <p id="free-route" hidden>Exact matching is free here. For a free receipt, use the <a href="../#workbench">VeriWeb workbench</a>. Apify is optional for hosted automation.</p>
           <div id="fields"></div>
-          <p id="ref-count" class="count" aria-live="polite" hidden></p>
+          <p id="ref-count" class="count" hidden></p>
+          <section id="ref-review" class="review" aria-label="Local bibliography review" hidden>
+            <p id="ref-sample-banner" class="review-sample" hidden></p>
+            <ul id="ref-review-list" class="review-list"></ul>
+            <p id="ref-scope-note" class="review-scope"></p>
+          </section>
           <div class="sr-only" id="field-notice" role="status"></div>
           <p id="hint" class="hint"></p>
           <details class="sample">
@@ -237,13 +258,14 @@
         <aside class="ticket" aria-label="Actor input and pricing">
           <section aria-labelledby="input-heading">
             <h3 id="input-heading">Your Apify input</h3>
+            <p id="ticket-sample" class="sample-banner" hidden></p>
             <pre class="json" id="json" tabindex="0" aria-label="JSON input preview"></pre>
             <div class="actions">
               <button class="action" type="button" id="copy">
-                <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H2V2h11v2"/></svg>Copy JSON
+                <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H2V2h11v2"/></svg><span id="copy-label">Copy JSON</span>
               </button>
               <button class="action" type="button" id="save">
-                <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><path d="M10 1v12m-5-5 5 5 5-5M2 13v5h16v-5"/></svg>Save file
+                <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><path d="M10 1v12m-5-5 5 5 5-5M2 13v5h16v-5"/></svg><span id="save-label">Save file</span>
               </button>
             </div>
             <p id="message" role="status"></p>
@@ -294,12 +316,12 @@
             label: 'DOI list',
             tool: 'check_reference_list', event: 'reference-list-audit', eventNote: 'up to 25 references', price: '0.020',
             maxReferences: 25,
-            summary: 'Check 1 to 25 DOIs in one batch against academic indexes. Formatting and validation run locally here for free.',
+            summary: 'Find duplicate DOIs and missing titles for free. Review up to 25 references in this tab.',
             instructions: 'Preparation here is free and stays in this tab. One reference-list-audit event costs $0.020 for up to 25 references. Paste the JSON into Apify and check your plan, total and spending limit before running.',
             fields: [
               {
                 key: 'references',
-                label: 'Paste one DOI or doi.org link per line. To compare titles, paste two spreadsheet columns (DOI, then title).',
+                label: 'One DOI or doi.org link per line. Add a title after a tab, or paste two spreadsheet columns.',
                 rows: 7,
                 limit: 32000,
                 emptyMessage: 'Paste 1 to 25 DOIs or doi.org URLs, one per line.',
@@ -433,10 +455,27 @@
         !id.split('/').some(part => part === '.' || part === '..') ? id : null;
     }
 
+    function formatLines(lines, limit = 6) {
+      const shown = lines.slice(0, limit).join(', ');
+      const more = lines.length - limit;
+      return (lines.length === 1 ? 'line ' : 'lines ') + shown + (more > 0 ? ' (+' + more + ' more)' : '');
+    }
+
+    function formatDuplicateEntry(dup) {
+      const note = dup.hasConflictingTitles
+        ? ' · conflicting titles'
+        : dup.mixedTitles
+          ? ' · title on some lines only'
+          : '';
+      return dup.doi + ' (' + formatLines(dup.lines, 25) + note + ')';
+    }
+
     function parseReferenceList(text) {
       const lines = String(text ?? '').split(/\r\n|\r|\n/);
       const items = [];
       const issues = [];
+      const seen = new Map();
+      const missingTitleLines = [];
       let total = 0;
       let overflowLine = 0;
       for (let i = 0; i < lines.length; i++) {
@@ -469,6 +508,7 @@
           issues.push({line: lineNo, reason: 'Line ' + lineNo + ': enter a valid DOI or doi.org URL without link parameters.'});
           continue;
         }
+        let title = '';
         if (parts.length === 2) {
           const rawTitle = parts[1];
           if (/[\p{Cc}\p{Cs}]/u.test(rawTitle)) {
@@ -480,14 +520,45 @@
             issues.push({line: lineNo, reason: 'Line ' + lineNo + ': shorten the title to 500 characters or fewer.'});
             continue;
           }
-          if (trimmedTitle) {
-            items.push({doi: id, title: trimmedTitle});
-            continue;
-          }
+          title = trimmedTitle;
         }
-        items.push({doi: id});
+        let entry = seen.get(id);
+        if (!entry) {
+          entry = {doi: id, lines: [], titles: [], titledCount: 0};
+          seen.set(id, entry);
+        }
+        entry.lines.push(lineNo);
+        if (title) {
+          entry.titledCount++;
+          if (!entry.titles.includes(title)) entry.titles.push(title);
+          items.push({doi: id, title});
+        } else {
+          missingTitleLines.push(lineNo);
+          items.push({doi: id});
+        }
       }
-      return {items, issues, total, overflowLine};
+      const duplicates = [];
+      for (const entry of seen.values()) {
+        if (entry.lines.length > 1) {
+          duplicates.push({
+            doi: entry.doi,
+            lines: entry.lines,
+            titles: entry.titles,
+            hasConflictingTitles: entry.titles.length > 1,
+            mixedTitles: entry.titledCount > 0 && entry.titledCount < entry.lines.length
+          });
+        }
+      }
+      return {
+        items,
+        issues,
+        total,
+        overflowLine,
+        validCount: items.length,
+        distinctCount: seen.size,
+        duplicates,
+        missingTitleLines
+      };
     }
 
     const drafts = new Map();
@@ -496,8 +567,34 @@
     let current;
     let view;
     let payload = '';
+    let armedSampleAction = '';
+    let sampleActive = false;
+    let lastRefNotice = '';
     function activeConfig() {
       return view === 'references' ? tasks.citepulse.modes.references : tasks[current];
+    }
+    function isReferenceSample(text) {
+      return view === 'references' && String(text ?? '').trim() === tasks.citepulse.modes.references.fields[0].example.trim();
+    }
+    function addReviewItem(list, label, detail, tone) {
+      const li = document.createElement('li');
+      if (tone) li.dataset.tone = tone;
+      const strong = document.createElement('strong');
+      strong.textContent = label + ' ';
+      const span = document.createElement('span');
+      span.textContent = detail;
+      li.append(strong, span);
+      list.append(li);
+    }
+    function clearReferenceReview() {
+      const counter = $('ref-count');
+      counter.textContent = '';
+      delete counter.dataset.state;
+      $('ref-sample-banner').hidden = true;
+      $('ref-sample-banner').textContent = '';
+      $('ref-review-list').replaceChildren();
+      $('ref-scope-note').textContent = '';
+      lastRefNotice = '';
     }
     function refresh() {
       const task = activeConfig();
@@ -514,6 +611,8 @@
         if (field.options && !Object.hasOwn(field.options, value)) error(field.key, 'Choose a filing type.');
       }
       drafts.set(view, values);
+      armedSampleAction = '';
+      sampleActive = isReferenceSample(values.references);
       const parsed = view === 'references' ? parseReferenceList(values.references) : undefined;
       const args = task.build(values, error, parsed);
       for (const [key, input] of controls) {
@@ -522,29 +621,89 @@
         const message = errors.get(key) || '';
         if (warning.textContent !== message) warning.textContent = message;
       }
+      $('input-heading').textContent = sampleActive ? 'Example Apify input' : 'Your Apify input';
+      $('ticket-sample').hidden = !sampleActive;
+      $('ticket-sample').textContent = sampleActive
+        ? 'Example data. Replace it with your own list before running CitePulse.'
+        : '';
+      $('copy-label').textContent = sampleActive ? 'Copy example JSON' : 'Copy JSON';
+      $('save-label').textContent = sampleActive ? 'Save example file' : 'Save file';
       if (view === 'references') {
         let status = '';
         let state = 'ok';
         if (parsed.total === 0) {
-          status = '0 of 25 references entered. Preparation here is free and local.';
+          status = '0 of 25 references entered (0 valid, 0 distinct). Local preparation is free.';
           state = 'error';
         } else if (parsed.total > 25) {
           const over = parsed.total - 25;
-          status = parsed.total + ' references entered (' + over + ' over the 25-reference limit per event).';
+          status = parsed.total + ' references entered (' + over + ' over the 25-reference limit per event) · ' +
+            parsed.validCount + ' valid (' + parsed.distinctCount + ' distinct).';
           state = 'error';
         } else if (parsed.issues.length) {
           const bad = parsed.issues.length;
-          status = parsed.total + ' of 25 references entered · ' + bad + ' ' + (bad === 1 ? 'line needs' : 'lines need') + ' fixing before export.';
+          status = parsed.validCount + ' valid of ' + parsed.total + ' entered (' + parsed.distinctCount + ' distinct) · ' +
+            bad + ' ' + (bad === 1 ? 'line needs' : 'lines need') + ' fixing before export.';
           state = 'error';
         } else if (errors.size) {
-          status = parsed.total + ' of 25 references entered · fix the field error before export.';
+          status = parsed.validCount + ' valid of ' + parsed.total + ' entered (' + parsed.distinctCount + ' distinct) · fix the field error before export.';
           state = 'error';
+        } else if (parsed.duplicates.length) {
+          const extraRows = parsed.validCount - parsed.distinctCount;
+          status = parsed.validCount + ' of 25 references ready (' + parsed.distinctCount + ' distinct · ' +
+            extraRows + ' repeated ' + (extraRows === 1 ? 'row' : 'rows') + ') · free local format check.';
+          state = 'warn';
         } else {
-          status = parsed.total + ' of 25 references ready · free local preparation (1 hosted event = $0.020 for up to 25).';
+          status = parsed.validCount + ' of 25 references ready (' + parsed.distinctCount + ' distinct) · free local format check.';
         }
         const counter = $('ref-count');
         counter.dataset.state = state;
         if (counter.textContent !== status) counter.textContent = status;
+        const sampleBanner = $('ref-sample-banner');
+        sampleBanner.hidden = !sampleActive;
+        sampleBanner.textContent = sampleActive
+          ? 'Example list. Paste yours to see your results.'
+          : '';
+        const list = $('ref-review-list');
+        list.replaceChildren();
+        if (parsed.total > 25) {
+          addReviewItem(list, 'List too long.', 'Split the list to review and export each batch of up to 25.');
+        } else if (parsed.validCount === 0) {
+          addReviewItem(list, 'Start here.', 'Enter a DOI such as 10.1038/nature14539.');
+        } else {
+          if (parsed.duplicates.length) {
+            const shown = parsed.duplicates.map(formatDuplicateEntry).join('; ');
+            addReviewItem(list, 'Repeated DOIs:', shown + ' — kept unchanged in order.', 'warn');
+          } else {
+            addReviewItem(list, 'Repeated DOIs:', 'None found.');
+          }
+          if (parsed.missingTitleLines.length) {
+            addReviewItem(
+              list,
+              'Optional titles missing:',
+              formatLines(parsed.missingTitleLines, 25) + '.',
+              'note'
+            );
+          } else {
+            addReviewItem(
+              list,
+              'Optional titles:',
+              'Provided for all valid rows.'
+            );
+          }
+        }
+        $('ref-scope-note').textContent =
+          'Local format check only. This does not verify whether DOIs exist or titles match published records.';
+        const noticeParts = [status];
+        if (parsed.duplicates.length) {
+          noticeParts.push('Normalized duplicates: ' + parsed.duplicates.slice(0, 3).map(formatDuplicateEntry).join('; ') + '.');
+        }
+        if (parsed.missingTitleLines.length) {
+          noticeParts.push('Optional titles missing on ' + formatLines(parsed.missingTitleLines, 6) + '.');
+        }
+        if (sampleActive) noticeParts.push('Built-in example loaded.');
+        lastRefNotice = noticeParts.join(' ');
+      } else {
+        clearReferenceReview();
       }
       let hint = task.hint;
       if (current === 'proofgate' && !errors.size) {
@@ -579,6 +738,8 @@
       $('mode-single').setAttribute('aria-pressed', String(view === 'citepulse'));
       $('mode-references').setAttribute('aria-pressed', String(view === 'references'));
       $('ref-count').hidden = view !== 'references';
+      $('ref-review').hidden = view !== 'references';
+      if (view !== 'references') clearReferenceReview();
       $('name').textContent = actor.name;
       $('summary').textContent = task.summary;
       $('free-route').hidden = current !== 'proofgate';
@@ -613,7 +774,11 @@
         warning.setAttribute('aria-live', 'off');
         input.addEventListener('blur', () => {
           // Never resize the ticket during blur. It can move the button under the pointer.
-          if (warning.textContent) $('field-notice').textContent = field.label + '. ' + warning.textContent;
+          if (warning.textContent) {
+            $('field-notice').textContent = field.label + '. ' + warning.textContent;
+          } else if (view === 'references' && lastRefNotice) {
+            $('field-notice').textContent = lastRefNotice;
+          }
         });
         input.setAttribute('aria-describedby', view === 'references' ? warning.id + ' ref-count' : warning.id);
         input.required = !field.optional;
@@ -659,12 +824,21 @@
     });
     $('copy').addEventListener('click', async () => {
       if (!payload) return;
+      const wasSample = sampleActive;
+      if (wasSample && armedSampleAction !== 'copy') {
+        armedSampleAction = 'copy';
+        $('message').textContent = 'Built-in example is loaded. Paste your own DOIs first, or click Copy example JSON again to copy the example.';
+        return;
+      }
+      armedSampleAction = '';
       const requested = payload;
       const requestedView = view;
       try {
         await navigator.clipboard.writeText(requested);
         if (requested === payload && requestedView === view) {
-          $('message').textContent = 'Copied. Paste this input into ' + tasks[current].name + ' on Apify.';
+          $('message').textContent = wasSample
+            ? 'Copied example JSON. Paste into ' + tasks[current].name + ' on Apify only if you want to test the sample.'
+            : 'Copied. Paste this input into ' + tasks[current].name + ' on Apify.';
         }
       } catch {
         if (requested !== payload || requestedView !== view) return;
@@ -675,6 +849,13 @@
     });
     $('save').addEventListener('click', () => {
       if (!payload) return;
+      const wasSample = sampleActive;
+      if (wasSample && armedSampleAction !== 'save') {
+        armedSampleAction = 'save';
+        $('message').textContent = 'Built-in example is loaded. Paste your own DOIs first, or click Save example file again to save the example.';
+        return;
+      }
+      armedSampleAction = '';
       const filename = view === 'references' ? 'citepulse-references-input.json' : current + '-input.json';
       const link = document.createElement('a');
       const url = URL.createObjectURL(new Blob([payload], {type: 'application/json'}));
@@ -684,7 +865,7 @@
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      $('message').textContent = 'Saved ' + filename + '.';
+      $('message').textContent = wasSample ? 'Saved example as ' + filename + '.' : 'Saved ' + filename + '.';
     });
     show(location.hash.slice(1));
     $('builder').hidden = false;
