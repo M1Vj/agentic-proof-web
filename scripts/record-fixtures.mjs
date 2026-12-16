@@ -99,7 +99,7 @@ async function recordCli(repo) {
       id,
       tool: input.tool,
       note: input.note,
-      recorded_from: "proofgate-mcp CLI v1.0.2 (MIT), offline input",
+      recorded_from: "proofgate-mcp CLI (local checkout), offline input",
       arguments: input.arguments,
       receipt: JSON.parse(stdout),
     });
