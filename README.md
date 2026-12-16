@@ -185,6 +185,8 @@ scripts/record-fixtures.mjs        re-records the sample receipts
 tests/                             offline tests and opt-in live checks
 ```
 
+To re-record only the local CLI samples, use `bun run record --skip-hosted --proofgate-repo ../proofgate-mcp`. This skips the recorder's hosted phase and rewrites the local CLI fixtures in `site/fixtures/`. Use a trusted checkout; this option is not a network sandbox. Put `./` before a dash-prefixed directory name.
+
 ## Deploy
 
 **GitHub Pages.** `.github/workflows/pages.yml` builds, tests and publishes `site/`. In
