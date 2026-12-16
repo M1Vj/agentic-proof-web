@@ -244,6 +244,7 @@ function bootBuilder(initialHash = "") {
       hidden: false,
       disabled: false,
       required: false,
+      open: false,
       dataset: {},
       children: [],
       options: [],
@@ -259,14 +260,14 @@ function bootBuilder(initialHash = "") {
       },
       append(...nodes) {
         for (const n of nodes) {
-          if (typeof n !== "string") this.children.push(n);
+          this.children.push(typeof n === "string" ? { textContent: n, children: [] } : n);
         }
       },
       replaceChildren(...nodes) {
         for (const child of this.children) {
-          if (child.id) byId.delete(child.id);
+          if (child.id && byId.get(child.id) === child) byId.delete(child.id);
           for (const grand of child.children ?? []) {
-            if (grand.id) byId.delete(grand.id);
+            if (grand.id && byId.get(grand.id) === grand) byId.delete(grand.id);
           }
         }
         this.children = [];
@@ -274,20 +275,25 @@ function bootBuilder(initialHash = "") {
       },
       add(opt) { this.options.push(opt); },
       click() { this.dispatch("click"); },
-      focus() { this.focused = true; },
+      focus() { this.focused = true; activeElement = this; },
       remove() {},
     };
     if (id) el.id = id;
     return el;
   };
 
+  let activeElement = null;
+  let selectedElement = null;
+
   for (const id of [
     "directory", "builder", "tasks", "picker", "name", "reset",
     "citepulse-modes", "mode-single", "mode-references", "summary",
     "free-route", "fields", "ref-count", "ref-review", "ref-sample-banner",
     "ref-review-list", "ref-scope-note", "field-notice", "hint",
-    "sample", "reading", "input-heading", "ticket-sample", "json",
+    "sample", "reading", "input-heading", "ticket-sample", "handoff-guide", "json",
     "copy", "copy-label", "save", "save-label", "message",
+    "form-route", "form-route-summary", "form-route-steps", "args-json",
+    "copy-args", "copy-args-label", "args-message",
     "price", "event", "hosted-instructions", "listing", "cta",
     "store-citepulse", "store-proofgate", "store-edgarpulse", "store-pkgguard", "store-stacklens",
   ]) {
@@ -296,10 +302,11 @@ function bootBuilder(initialHash = "") {
   byId.get("input-heading").textContent = "Your Apify input";
   byId.get("copy-label").textContent = "Copy JSON";
   byId.get("save-label").textContent = "Save file";
+  byId.get("copy-args-label").textContent = "Copy arguments JSON";
   byId.get("directory").hidden = false;
   byId.get("builder").hidden = true;
   byId.get("hosted-instructions").textContent =
-    "One request uses one listed event. Paste the JSON into Apify and check your plan, total and spending limit before running.";
+    "Building input here is free and stays in this tab. Hosted runs on Apify are optional and paid — one request uses one listed event. Switch Input to JSON (or use the Form view steps above) and check your plan, total, terms and spending limit before running.";
   for (const name of Object.keys(prices)) {
     byId.get("store-" + name).href = "https://apify.com/m1vj/" + name + "-mcp";
   }
@@ -333,7 +340,7 @@ function bootBuilder(initialHash = "") {
       if (!windowListeners.has(type)) windowListeners.set(type, []);
       windowListeners.get(type).push(fn);
     },
-    getSelection: () => ({ selectAllChildren() {} }),
+    getSelection: () => ({ selectAllChildren(el) { selectedElement = el; } }),
   };
 
   runInNewContext(js, {
@@ -354,6 +361,8 @@ function bootBuilder(initialHash = "") {
     location,
     downloads,
     readText,
+    getActiveElement: () => activeElement,
+    getSelectedElement: () => selectedElement,
     setClipboard(fn) { clipboardImpl = fn; },
     setField(id, value) {
       const el = byId.get(id);
@@ -650,4 +659,208 @@ test("all repeated DOIs and missing title lines remain discoverable within the b
   expect(review).toContain("10.1234/item4 (lines 5, 10, 15, 20, 25)");
   expect(review).toContain("23, 24, 25");
   expect(JSON.parse(app.byId.get("json").textContent).arguments.references.map(r => r.doi)).toEqual(rows);
+});
+
+test("every task maps exact Apify Form labels/tools, guides JSON mode, and roundtrips Form arguments", async () => {
+  // Verified against sibling *-mcp/apps/apify-actor/.actor/input_schema.json.
+  const expectedHandoff = [
+    ["citepulse", "CitePulse", "verify_doi_and_citation", "Tool", "Arguments", "verify_doi_and_citation"],
+    ["references", "CitePulse", "check_reference_list", "Tool", "Arguments", "verify_doi_and_citation"],
+    ["proofgate", "ProofGate", "verify_claim_grounding", "Verification Tool", "Tool Arguments", "verify_claim_grounding"],
+    ["edgarpulse", "EdgarPulse", "lookup_company_filings", "Tool", "Tool Arguments", "lookup_company_filings"],
+    ["pkgguard", "PkgGuard", "audit_package", "Audit Tool", "Tool Arguments", "audit_package"],
+    ["stacklens", "StackLens", "audit_ai_readiness", "Audit Tool", "Tool Arguments", "detect_tech_stack"],
+  ];
+
+  expect(page).toContain('<details id="form-route"');
+  expect(page).toContain('id="form-route-summary"');
+  expect(page).toContain('id="handoff-guide"');
+  expect(page).toContain('id="args-json"');
+  expect(page).toContain('id="copy-args"');
+  expect(page).toContain('id="args-message"');
+  expect(page).not.toMatch(/\b(?:localStorage|sessionStorage|indexedDB|document\.cookie|fetch\(|XMLHttpRequest|innerHTML)\b/);
+
+  for (const [hash, actorName, tool, toolField, argsField, defaultTool] of expectedHandoff) {
+    const app = bootBuilder("#" + hash);
+    const copied = [];
+    app.setClipboard(async text => { copied.push(text); });
+
+    const guide = app.byId.get("handoff-guide").textContent;
+    expect(guide).toContain("JSON");
+    expect(guide).toContain("replace the whole input");
+    expect(guide).toContain(argsField);
+    expect(guide.toLowerCase()).toContain("do not paste");
+
+    const hosted = app.byId.get("hosted-instructions").textContent;
+    expect(hosted.toLowerCase()).toContain("free");
+    expect(hosted.toLowerCase()).toContain("optional");
+    expect(hosted.toLowerCase()).toContain("paid");
+    expect(hosted.toLowerCase()).toContain("terms");
+
+    expect(app.byId.get("form-route").open).toBe(false);
+    expect(app.byId.get("form-tool")?.textContent).toBe(tool);
+    const stepsText = app.readText(app.byId.get("form-route-steps"));
+    expect(stepsText).toContain("replace everything in " + argsField);
+    expect(stepsText).toContain(toolField);
+    expect(stepsText).toContain(tool);
+    expect(stepsText).toContain(argsField);
+    if (tool !== defaultTool) {
+      expect(stepsText).toContain(defaultTool);
+    }
+
+    const fullText = app.byId.get("json").textContent;
+    const argsText = app.byId.get("args-json").textContent;
+    const fullParsed = JSON.parse(fullText);
+    const argsParsed = JSON.parse(argsText);
+    expect(argsParsed).not.toHaveProperty("tool");
+    expect(argsParsed).not.toHaveProperty("arguments");
+    // Reconstructing Apify Form submission from dropdown tool + inner arguments matches full JSON byte-for-byte.
+    expect(JSON.stringify({ tool: app.byId.get("form-tool").textContent, arguments: argsParsed }, null, 2)).toBe(fullText);
+    expect(fullParsed).toEqual({ tool, arguments: argsParsed });
+
+    // For non-sample views, single-click copy-args copies only inner arguments and confirms clearly.
+    if (hash !== "references") {
+      app.byId.get("copy-args").click();
+      await Promise.resolve();
+      expect(copied).toEqual([argsText]);
+      const msg = app.byId.get("args-message").textContent;
+      expect(msg).toContain(actorName);
+      expect(msg).toContain(toolField);
+      expect(msg).toContain(tool);
+      expect(msg).toContain(argsField);
+    }
+  }
+});
+
+test("a late clipboard result cannot override a save or a newer sample confirmation", async () => {
+  for (const [hash, first, next] of [
+    ["#citepulse", "copy-args", "save"],
+    ["#references", "copy-args", "copy"],
+    ["#references", "copy", "copy-args"],
+    ["#references", "copy", "save"],
+  ]) {
+    for (const denied of [false, true]) {
+      const app = bootBuilder(hash);
+      const el = id => app.byId.get(id);
+      let finish;
+      app.setClipboard(() => new Promise((resolve, reject) => {
+        finish = denied ? () => reject(new Error("Denied")) : resolve;
+      }));
+      if (hash === "#references") el(first).click();
+      el(first).click();
+      el(next).click();
+      const status = () => [el("message").textContent, el("args-message").textContent];
+      const expected = status();
+      expect(expected.join("")).toMatch(/Saved |again/);
+      const focus = app.getActiveElement();
+      finish();
+      await Promise.resolve();
+      expect(status()).toEqual(expected);
+      expect(app.getActiveElement()).toBe(focus);
+      expect(el("form-route").open).toBe(false);
+    }
+  }
+});
+
+test("form route copy-args respects reference sample guard across action switches, reset, duplicates, invalidation, task switch and clipboard denial", async () => {
+  const app = bootBuilder("#references");
+  const copied = [];
+  app.setClipboard(async text => { copied.push(text); });
+
+  const sampleFull = app.byId.get("json").textContent;
+  const sampleArgs = app.byId.get("args-json").textContent;
+  expect(JSON.parse(sampleArgs)).toEqual({
+    references: [
+      { doi: "10.1038/nature14539", title: "Deep learning" },
+      { doi: "10.1038/nature12373" },
+    ],
+  });
+  expect(app.byId.get("copy-args-label").textContent).toBe("Copy example arguments");
+
+  // First click on copy-args arms sample guard; cross-action clicks re-arm without exporting.
+  app.byId.get("copy-args").click();
+  expect(copied).toHaveLength(0);
+  expect(app.byId.get("args-message").textContent).toContain("Built-in example is loaded");
+  app.byId.get("copy").click();
+  expect(copied).toHaveLength(0);
+  expect(app.byId.get("args-message").textContent).toBe("");
+  expect(app.byId.get("message").textContent).toContain("Copy example JSON again");
+  app.byId.get("save").click();
+  expect(app.downloads).toHaveLength(0);
+  expect(app.byId.get("message").textContent).toContain("Save example file again");
+  app.byId.get("copy-args").click();
+  expect(copied).toHaveLength(0);
+  expect(app.byId.get("message").textContent).toBe("");
+  expect(app.byId.get("args-message").textContent).toContain("Copy example arguments again");
+
+  // Reset disarms copy-args so the next click must re-arm rather than copying immediately.
+  app.byId.get("reset").click();
+  expect(app.byId.get("args-message").textContent).toBe("");
+  app.byId.get("copy-args").click();
+  expect(copied).toHaveLength(0);
+  expect(app.byId.get("args-message").textContent).toContain("Copy example arguments again");
+
+  // Deliberate second click on copy-args copies only sample inner arguments.
+  app.byId.get("copy-args").click();
+  await Promise.resolve();
+  expect(copied).toEqual([sampleArgs]);
+  expect(copied[0]).not.toBe(sampleFull);
+  expect(app.byId.get("args-message").textContent).toContain("Copied example arguments");
+  expect(app.byId.get("args-message").textContent).toContain("check_reference_list");
+
+  // Duplicates in user input preserve order/titles in args-json and reconstruct full JSON exactly.
+  const dupInput = [
+    "10.1038/NATURE14539\tDeep learning",
+    "",
+    "https://doi.org/10.1038/nature14539.\tDifferent title",
+    "10.1038/nature12373",
+  ].join("\n");
+  app.setField("input-references", dupInput);
+  expect(app.byId.get("copy-args-label").textContent).toBe("Copy arguments JSON");
+  expect(app.byId.get("args-message").textContent).toBe("");
+  const dupArgs = app.byId.get("args-json").textContent;
+  expect(JSON.stringify({ tool: "check_reference_list", arguments: JSON.parse(dupArgs) }, null, 2))
+    .toBe(app.byId.get("json").textContent);
+
+  // Single-click copy-args works on user input.
+  app.byId.get("copy-args").click();
+  await Promise.resolve();
+  expect(copied.at(-1)).toBe(dupArgs);
+  expect(app.byId.get("args-message").textContent).toContain("Copied arguments only");
+
+  // Clipboard denial focuses and selects #args-json (never #json) with an accessible fallback message.
+  app.byId.get("form-route").open = true;
+  app.setClipboard(async () => { throw Error("Denied"); });
+  app.byId.get("copy-args").click();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(app.byId.get("args-message").textContent).toContain("Clipboard unavailable");
+  expect(app.getActiveElement()).toBe(app.byId.get("args-json"));
+  expect(app.getSelectedElement()).toBe(app.byId.get("args-json"));
+
+  // Pending copy-args promise does not leak stale status after invalidation or task switch.
+  let resolveArgsCopy;
+  app.setClipboard(() => new Promise(resolve => { resolveArgsCopy = resolve; }));
+  app.byId.get("copy-args").click();
+  app.setField("input-references", dupInput + "\nnot-a-doi");
+  expect(app.byId.get("copy-args").disabled).toBe(true);
+  expect(app.byId.get("args-json").textContent).not.toContain("nature14539");
+  resolveArgsCopy();
+  await Promise.resolve();
+  expect(app.byId.get("args-message").textContent).toBe("");
+
+  // Switching tasks closes #form-route, clears stale messages, and refreshes Form route to target task.
+  app.setField("input-references", dupInput);
+  app.byId.get("form-route").open = true;
+  let resolveSwitchCopy;
+  app.setClipboard(() => new Promise(resolve => { resolveSwitchCopy = resolve; }));
+  app.byId.get("copy-args").click();
+  app.location.hash = "#stacklens";
+  expect(app.byId.get("form-route").open).toBe(false);
+  expect(app.byId.get("form-tool").textContent).toBe("audit_ai_readiness");
+  expect(app.byId.get("args-json").textContent).not.toContain("nature14539");
+  expect(app.byId.get("args-message").textContent).toBe("");
+  resolveSwitchCopy();
+  await Promise.resolve();
+  expect(app.byId.get("args-message").textContent).toBe("");
 });

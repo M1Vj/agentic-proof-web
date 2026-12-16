@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-JURYBH0BzZcKhKf+oU2KyX4mJdWy8SA6TgmRIcOFk+w='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-fuuddzEeRs9MbpJNqpVHAbFUSTPjMsOkSVHSqmVLhqc='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -104,7 +104,7 @@
     textarea { resize: vertical }
     .field + .field { margin-top: .9rem }
     .hint, .error { margin-top: .36rem }
-    .hint:empty, .error:empty, #message:empty { display: none }
+    .hint:empty, .error:empty { display: none }
     .error { font-size: .91rem; color: var(--error) }
     [aria-invalid="true"] { border-color: var(--error); background: #fff5f1 }
     .sample { margin-top: 1.55rem; border-top: 1px solid var(--line); padding-top: 1rem }
@@ -120,6 +120,7 @@
                   linear-gradient(225deg, var(--mint) 50%, transparent 51%) left top/16px 100%;
     }
     .ticket section { padding: 1rem clamp(1rem, 2.1vw, 1.7rem) }
+    .handoff { margin-top: .55rem; font-size: .86rem; line-height: 1.45; color: var(--ink) }
     .json {
       margin: .8rem 0; background: #f7fdf9; border-radius: 5px; padding: .85rem 1rem;
       max-height: 9rem; overflow: auto; border: 1px solid #bfdccc; user-select: all;
@@ -134,6 +135,18 @@
     .action:hover:not(:disabled) { background: #fff9 }
     .action:disabled { opacity: .45; cursor: not-allowed }
     #message:not(:empty) { margin-top: .6rem }
+    .form-route { margin-top: .85rem; padding-top: .7rem; border-top: 1px solid #bfdccc; font-size: .86rem }
+    .form-route summary { cursor: pointer; color: var(--seal); font-weight: 620; min-height: 44px; padding: .75rem 0 }
+    .form-route-body { margin-top: .45rem }
+    .form-route-steps { line-height: 1.45; color: var(--ink) }
+    .form-route code {
+      font: .83rem/1.4 var(--mono); background: #f7fdf9; border: 1px solid #bfdccc;
+      border-radius: 4px; padding: .08rem .3rem; overflow-wrap: anywhere;
+    }
+    .args-json { max-height: 7.5rem; margin: .6rem 0 }
+    .args-action { width: 100% }
+    .args-message { font-size: .86rem }
+    .args-message:not(:empty) { margin-top: .5rem }
     .hosted { border-top: 2px dashed #9bbfaf; position: relative }
     .hosted::before, .hosted::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--sheet); top: -10px }
     .hosted::before { left: -9px }
@@ -259,6 +272,7 @@
           <section aria-labelledby="input-heading">
             <h3 id="input-heading">Your Apify input</h3>
             <p id="ticket-sample" class="sample-banner" hidden></p>
+            <p id="handoff-guide" class="handoff"></p>
             <pre class="json" id="json" tabindex="0" aria-label="JSON input preview"></pre>
             <div class="actions">
               <button class="action" type="button" id="copy">
@@ -269,11 +283,22 @@
               </button>
             </div>
             <p id="message" role="status"></p>
+            <details id="form-route" class="form-route">
+              <summary id="form-route-summary">Using Apify’s Form view instead?</summary>
+              <div class="form-route-body">
+                <p id="form-route-steps" class="form-route-steps"></p>
+                <pre class="json args-json" id="args-json" tabindex="0" aria-label="Form arguments JSON preview"></pre>
+                <button class="action args-action" type="button" id="copy-args">
+                  <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H2V2h11v2"/></svg><span id="copy-args-label">Copy arguments JSON</span>
+                </button>
+                <p id="args-message" class="args-message" role="status"></p>
+              </div>
+            </details>
           </section>
           <section class="hosted" aria-label="Paid execution on Apify">
             <div class="row"><h3>Hosted run</h3><span><strong class="price" id="price"></strong> / event</span></div>
             <p class="event" id="event"></p>
-            <p class="instructions" id="hosted-instructions">One request uses one listed event. Paste the JSON into Apify and check your plan, total and spending limit before running.</p>
+            <p class="instructions" id="hosted-instructions">Building input here is free and stays in this tab. Hosted runs on Apify are optional and paid — one request uses one listed event. Switch Input to JSON (or use the Form view steps above) and check your plan, total, terms and spending limit before running.</p>
             <a id="listing" class="action primary" target="_blank" rel="noopener noreferrer">
               <span id="cta"></span><span class="sr-only"> (opens in a new tab)</span>
               <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M5 15 16 4M6 4h10v10"/></svg>
@@ -294,6 +319,7 @@
       citepulse: {
         name: 'CitePulse', task: 'Verify a citation', icon: 'M5 4h14v16H5z M9 9h6 M9 13h4 M9 17h6 M3 8h3 M3 12h3 M3 16h3',
         tool: 'verify_doi_and_citation', event: 'citation-verify', price: '0.010',
+        apifyForm: {toolField: 'Tool', argsField: 'Arguments', defaultTool: 'verify_doi_and_citation'},
         summary: 'Does the DOI point to the paper you cited? Compare your draft title with the record in academic indexes.',
         fields: [
           {key: 'doi', label: 'DOI or doi.org link', example: '10.1038/nature14539', limit: 542},
@@ -317,7 +343,7 @@
             tool: 'check_reference_list', event: 'reference-list-audit', eventNote: 'up to 25 references', price: '0.020',
             maxReferences: 25,
             summary: 'Find duplicate DOIs and missing titles for free. Review up to 25 references in this tab.',
-            instructions: 'Preparation here is free and stays in this tab. One reference-list-audit event costs $0.020 for up to 25 references. Paste the JSON into Apify and check your plan, total and spending limit before running.',
+            instructions: 'Preparation here is free and stays in this tab. Hosted runs on Apify are optional and paid. One reference-list-audit event costs $0.020 for up to 25 references. Switch Input to JSON (or use the Form view steps above) and check your plan, total, terms and spending limit before running.',
             fields: [
               {
                 key: 'references',
@@ -359,6 +385,7 @@
       proofgate: {
         name: 'ProofGate', task: 'Match a quote', icon: 'M4 5h6v7l-4 6H3l3-6H4z M15 5h6v7l-4 6h-3l3-6h-2z',
         tool: 'verify_claim_grounding', event: 'grounding-check', price: '0.005',
+        apifyForm: {toolField: 'Verification Tool', argsField: 'Tool Arguments', defaultTool: 'verify_claim_grounding'},
         summary: 'Check whether a quotation appears word for word in your source.',
         fields: [
           {key: 'source', label: 'Source excerpt', rows: 3, example: 'The new reading room opens on Friday. Admission is free.', limit: 20000},
@@ -378,6 +405,7 @@
       edgarpulse: {
         name: 'EdgarPulse', task: 'Find SEC filings', icon: 'M3 9l9-6 9 6z M6 12v6 M12 12v6 M18 12v6 M3 21h18',
         tool: 'lookup_company_filings', event: 'sec-filings-lookup', price: '0.010',
+        apifyForm: {toolField: 'Tool', argsField: 'Tool Arguments', defaultTool: 'lookup_company_filings'},
         summary: 'Pull recent filings for one company. Follow the EDGAR links in the receipt to read the original reports.',
         fields: [
           {key: 'company', label: 'Ticker or SEC CIK', example: 'AAPL', limit: 15},
@@ -400,6 +428,7 @@
       pkgguard: {
         name: 'PkgGuard', task: 'Log a license', icon: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M8 4.5l9 5',
         tool: 'audit_package', event: 'package-audit', price: '0.005',
+        apifyForm: {toolField: 'Audit Tool', argsField: 'Tool Arguments', defaultTool: 'audit_package'},
         summary: 'Record a public npm package’s declared license for your inventory. Pin the version to match your release.',
         fields: [
           {key: 'pkg', label: 'Public npm package', example: 'zod', limit: 214},
@@ -423,6 +452,7 @@
       stacklens: {
         name: 'StackLens', task: 'Review page SEO', icon: 'M3 4h18v16H3z M3 9h18 M6 6.5h.2 M9 6.5h.2 M7 13h10 M7 16h6',
         tool: 'audit_ai_readiness', event: 'ai-readiness-check', price: '0.005',
+        apifyForm: {toolField: 'Audit Tool', argsField: 'Tool Arguments', defaultTool: 'detect_tech_stack'},
         summary: 'Review a draft’s canonical link, Open Graph tags and heading structure before publication. Use an HTML excerpt from your editor.',
         fields: [
           {key: 'html', label: 'Draft HTML', rows: 7, limit: 20000, example: '<head>\n  <title>Field notes</title>\n  <meta property="og:title" content="Field notes">\n</head>\n<body><h1>Field notes</h1></body>'}
@@ -567,11 +597,36 @@
     let current;
     let view;
     let payload = '';
+    let argsPayload = '';
+    let copySeq = 0;
     let armedSampleAction = '';
     let sampleActive = false;
     let lastRefNotice = '';
     function activeConfig() {
       return view === 'references' ? tasks.citepulse.modes.references : tasks[current];
+    }
+    function renderFormSteps(task, formMeta) {
+      const steps = $('form-route-steps');
+      const toolField = document.createElement('strong');
+      toolField.textContent = formMeta.toolField;
+      const toolCode = document.createElement('code');
+      toolCode.id = 'form-tool';
+      toolCode.textContent = task.tool;
+      const argsField = document.createElement('strong');
+      argsField.textContent = formMeta.argsField;
+      if (task.tool !== formMeta.defaultTool) {
+        const defCode = document.createElement('code');
+        defCode.textContent = formMeta.defaultTool;
+        steps.replaceChildren(
+          'In Form view, change ', toolField, ' to ', toolCode,
+          ' (default is ', defCode, '), then replace everything in ', argsField, ' with the JSON below.'
+        );
+      } else {
+        steps.replaceChildren(
+          'In Form view, choose ', toolCode, ' in ', toolField,
+          ', then replace everything in ', argsField, ' with the JSON below.'
+        );
+      }
     }
     function isReferenceSample(text) {
       return view === 'references' && String(text ?? '').trim() === tasks.citepulse.modes.references.fields[0].example.trim();
@@ -611,6 +666,7 @@
         if (field.options && !Object.hasOwn(field.options, value)) error(field.key, 'Choose a filing type.');
       }
       drafts.set(view, values);
+      copySeq++;
       armedSampleAction = '';
       sampleActive = isReferenceSample(values.references);
       const parsed = view === 'references' ? parseReferenceList(values.references) : undefined;
@@ -628,6 +684,7 @@
         : '';
       $('copy-label').textContent = sampleActive ? 'Copy example JSON' : 'Copy JSON';
       $('save-label').textContent = sampleActive ? 'Save example file' : 'Save file';
+      $('copy-args-label').textContent = sampleActive ? 'Copy example arguments' : 'Copy arguments JSON';
       if (view === 'references') {
         let status = '';
         let state = 'ok';
@@ -713,13 +770,18 @@
       }
       if ($('hint').textContent !== hint) $('hint').textContent = hint;
       payload = errors.size ? '' : JSON.stringify({tool: task.tool, arguments: args}, null, 2);
+      argsPayload = errors.size ? '' : JSON.stringify(args, null, 2);
       $('json').textContent = payload || 'Correct the fields with errors to preview your input.';
+      $('args-json').textContent = argsPayload || 'Correct the fields with errors to preview the arguments JSON.';
       $('field-notice').textContent = '';
       $('copy').disabled = $('save').disabled = !payload;
+      $('copy-args').disabled = !argsPayload;
       $('message').textContent = '';
+      $('args-message').textContent = '';
     }
 
     function show(key) {
+      const prevView = view;
       const normalized = (key || '').toLowerCase();
       if (normalized === 'references') {
         current = 'citepulse';
@@ -728,8 +790,14 @@
         current = Object.hasOwn(tasks, normalized) ? normalized : 'citepulse';
         view = current;
       }
+      if (prevView !== view) $('form-route').open = false;
       const actor = tasks[current];
       const task = activeConfig();
+      const formMeta = actor.apifyForm;
+      $('handoff-guide').textContent =
+        'In Apify Console, switch Input from Form to JSON and replace the whole input. Do not paste this into Form’s ' +
+        formMeta.argsField + ' field.';
+      renderFormSteps(task, formMeta);
       for (const button of $('tasks').children) {
         button.setAttribute('aria-pressed', String(button.value === current));
       }
@@ -824,6 +892,8 @@
     });
     $('copy').addEventListener('click', async () => {
       if (!payload) return;
+      const seq = ++copySeq;
+      $('args-message').textContent = '';
       const wasSample = sampleActive;
       if (wasSample && armedSampleAction !== 'copy') {
         armedSampleAction = 'copy';
@@ -835,13 +905,13 @@
       const requestedView = view;
       try {
         await navigator.clipboard.writeText(requested);
-        if (requested === payload && requestedView === view) {
+        if (seq === copySeq && requested === payload && requestedView === view) {
           $('message').textContent = wasSample
-            ? 'Copied example JSON. Paste into ' + tasks[current].name + ' on Apify only if you want to test the sample.'
-            : 'Copied. Paste this input into ' + tasks[current].name + ' on Apify.';
+            ? 'Copied example JSON. In ' + tasks[current].name + ' on Apify, switch Input to JSON and replace the whole input only if you want to test the sample.'
+            : 'Copied full JSON. In ' + tasks[current].name + ' on Apify, switch Input to JSON and replace the whole input.';
         }
       } catch {
-        if (requested !== payload || requestedView !== view) return;
+        if (seq !== copySeq || requested !== payload || requestedView !== view) return;
         $('message').textContent = 'Clipboard unavailable. Copy the selected JSON manually or save the file.';
         $('json').focus();
         window.getSelection()?.selectAllChildren($('json'));
@@ -849,6 +919,8 @@
     });
     $('save').addEventListener('click', () => {
       if (!payload) return;
+      copySeq++;
+      $('args-message').textContent = '';
       const wasSample = sampleActive;
       if (wasSample && armedSampleAction !== 'save') {
         armedSampleAction = 'save';
@@ -866,6 +938,37 @@
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       $('message').textContent = wasSample ? 'Saved example as ' + filename + '.' : 'Saved ' + filename + '.';
+    });
+    $('copy-args').addEventListener('click', async () => {
+      if (!argsPayload) return;
+      const seq = ++copySeq;
+      $('message').textContent = '';
+      const wasSample = sampleActive;
+      if (wasSample && armedSampleAction !== 'copy-args') {
+        armedSampleAction = 'copy-args';
+        $('args-message').textContent = 'Built-in example is loaded. Paste your own DOIs first, or click Copy example arguments again to copy the example arguments.';
+        return;
+      }
+      armedSampleAction = '';
+      const requested = argsPayload;
+      const requestedView = view;
+      const actor = tasks[current];
+      const task = activeConfig();
+      const formMeta = actor.apifyForm;
+      try {
+        await navigator.clipboard.writeText(requested);
+        if (seq === copySeq && requested === argsPayload && requestedView === view) {
+          $('args-message').textContent = wasSample
+            ? 'Copied example arguments. To test the sample in ' + actor.name + ' Form view, set ' + formMeta.toolField + ' to ' + task.tool + ' and replace everything in ' + formMeta.argsField + ' with the copied JSON.'
+            : 'Copied arguments only. In ' + actor.name + ' Form view, set ' + formMeta.toolField + ' to ' + task.tool + ' and replace everything in ' + formMeta.argsField + ' with the copied JSON.';
+        }
+      } catch {
+        if (seq !== copySeq || requested !== argsPayload || requestedView !== view) return;
+        $('form-route').open = true;
+        $('args-message').textContent = 'Clipboard unavailable. Copy the selected arguments JSON manually, or switch Input to JSON and save the full file.';
+        $('args-json').focus();
+        window.getSelection()?.selectAllChildren($('args-json'));
+      }
     });
     show(location.hash.slice(1));
     $('builder').hidden = false;
