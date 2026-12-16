@@ -1,0 +1,1 @@
+../site/scripts/verify-fixture.mjs

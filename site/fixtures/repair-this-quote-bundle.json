@@ -1,0 +1,99 @@
+{
+  "source": "The lab replayed one day of traffic through a test server. The cache served 92 percent of requests. Median response time fell from 80 to 48 milliseconds.",
+  "agents": [
+    "verification_orchestrator",
+    "claim_and_citation_auditor"
+  ],
+  "consent": "approved",
+  "before": {
+    "schema_version": "proofgate_receipt_v1",
+    "tool": "local_quote_grounding",
+    "timestamp_utc": "2026-12-17T00:00:00.000Z",
+    "target_hash": "be35ce2322c66d6028888f1eede7662faca4c451ce3a6de62f7b4548d351a75b",
+    "status": "fail",
+    "summary": "1 of 2 quotes match the cited passages.",
+    "findings": [
+      {
+        "id": "QUOTE_MISMATCH:B",
+        "severity": "error",
+        "locator": "claim:B",
+        "message": "Quote B reads “Average”. The source reads “Median”.",
+        "remediation": "Median response time fell from 80 to 48 milliseconds.",
+        "mismatch": {
+          "start": 100,
+          "end": 106,
+          "quote": "Average",
+          "expected": "Median"
+        }
+      }
+    ],
+    "diff_vs_baseline": null,
+    "not_tested": [
+      {
+        "item": "External claims",
+        "reason": "Only the supplied excerpt was checked."
+      }
+    ],
+    "metadata": {
+      "mode": "deterministic replay",
+      "integrity": "SHA-256 proves byte integrity of recorded evidence and inputs, not independent truth of external claims.",
+      "claims": [
+        {
+          "id": "A",
+          "text": "The cache served 92 percent of requests.",
+          "start": 59,
+          "end": 99
+        },
+        {
+          "id": "B",
+          "text": "Average response time fell from 80 to 48 milliseconds.",
+          "start": 100,
+          "end": 153
+        }
+      ]
+    },
+    "receipt_sha256": "403c8c56cb5999ea30255266f9365ea09a79d723d3f1560420673b909d280d38"
+  },
+  "after": {
+    "schema_version": "proofgate_receipt_v1",
+    "tool": "local_quote_grounding",
+    "timestamp_utc": "2026-12-17T00:00:00.000Z",
+    "target_hash": "79d1deef66328374b03514db990e8fd9b07caec8e96891cfcfe74fae9a9b2b47",
+    "status": "pass",
+    "summary": "2 of 2 quotes match the cited passages.",
+    "findings": [],
+    "diff_vs_baseline": {
+      "new": [],
+      "open": [],
+      "resolved": [
+        "QUOTE_MISMATCH:B"
+      ]
+    },
+    "not_tested": [
+      {
+        "item": "External claims",
+        "reason": "Only the supplied excerpt was checked."
+      }
+    ],
+    "metadata": {
+      "mode": "deterministic replay",
+      "integrity": "SHA-256 proves byte integrity of recorded evidence and inputs, not independent truth of external claims.",
+      "claims": [
+        {
+          "id": "A",
+          "text": "The cache served 92 percent of requests.",
+          "start": 59,
+          "end": 99
+        },
+        {
+          "id": "B",
+          "text": "Median response time fell from 80 to 48 milliseconds.",
+          "start": 100,
+          "end": 153
+        }
+      ]
+    },
+    "receipt_sha256": "12a1e25536a93f14a1f0242d38146d13253fcf5f130618e774a28d8a2d27767f"
+  },
+  "bundle_sha256": "6c7e0aed3822e12e537066aa29ab035293e25805642237f6f0d64ce498fe2024"
+}

@@ -1,5 +1,44 @@
 # VeriWeb
 
+[**Repair This Quote**](https://m1vj.github.io/agentic-proof-web/#repair-this-quote) in 60 seconds.
+The draft says “Average” where a synthetic lab report says “Median”. The journal editor
+checks two quotes in your browser and shows the exact source spans. No key or account required.
+
+## Reproduce the repair
+
+1. Review the failed preflight. Quote A matches. In B, the changed word covers source
+   characters `[100, 106)` (zero-based, end excluded).
+2. **Deny Correction** keeps the failed receipt and records the decision. Download it or
+   start a new review. **Approve Correction** replaces just B with its source passage,
+   runs both checks again and issues a passing receipt.
+3. Change one byte to break the receipt hash, change one word to break grounding, then
+   restore it. Simulate an outage to see `unknown`. A missing result issues no receipt.
+
+The handoff is a deterministic replay. The editor never calls an LLM, MCP server or paid
+service. It reads a [frozen reference run](site/fixtures/repair-this-quote-bundle.json)
+from this site and computes your own receipts locally. The reference decision never
+authorizes a change. Downloads include the excerpt, agent names, decision, receipts and
+hashes. The test controls operate on copies.
+
+From the checkout, use Node 22 or later with no packages or network access.
+
+```sh
+node scripts/verify-fixture.mjs fixtures/repair-this-quote-bundle.json
+node --test tests/quote-repair.test.mjs
+```
+
+Or download the [standalone verifier](site/scripts/verify-fixture.mjs) and the JSON from
+the workbench. Run `node verify-fixture.mjs repair-this-quote-bundle.json` in that folder.
+You can substitute your own downloaded evidence file. A denied run has no after receipt.
+The verifier uses Node's crypto library to recompute the bundle, receipt and input digests.
+It checks the source slices and replays denial, tampering and an outage. The browser uses
+WebCrypto. Both hash UTF-8 JSON with sorted object keys, excluding each object's own
+digest when computing it. The clock is fixed for reproducibility.
+
+SHA-256 proves byte integrity of recorded evidence and inputs, not independent truth of external claims.
+
+## More checks
+
 [Prepare a hosted check](https://m1vj.github.io/agentic-proof-web/tools/) for citations, quotes, SEC filings, package licenses or page metadata. Preview the input and price for free. Running an Actor on Apify is a separate paid step.
 
 [Prepare a bibliography audit](https://m1vj.github.io/agentic-proof-web/tools/#references) by pasting up to 25 DOIs, one per line. Paste a second spreadsheet column for titles you want to compare. Review the JSON before sharing it. Only the optional hosted step checks academic indexes. The listed price is $0.02 per audit event, including partial receipts. Confirm pricing on Apify before running.
@@ -129,18 +168,21 @@ site/                              the published site
   site-actions.js                  page operations the agents may call
   bridge/bridge-actions.js         operations shared with other agent sites
   js/receipts.js                   canonical JSON and SHA-256 verification
+  js/quote-repair.js               local grounding, decision and evidence
+  js/quote-editor.js               journal editor controls
+  scripts/verify-fixture.mjs       standalone Node verifier
   js/mcp-bridge.js                 MCP client: initialize, tools/list, tools/call
   js/trust.js                      consent gate, secret guard, call budget
   js/workbench.js                  input rules, checks, receipt ledger
   js/capabilities.js               what is live, paid, sampled or planned
   js/tab-vault.js                  keeps the provider key in the tab
-  fixtures/                        recorded receipts
+  fixtures/                        recorded receipts and the synthetic journal example
   agent-manifest.json, links.json  public agent files
   veriweb_verification.hocon       network source
   runtime/                         reference runtime, unchanged (Apache-2.0)
 tools/agentify-website/            upstream build scripts and templates, unchanged
 scripts/record-fixtures.mjs        re-records the sample receipts
-tests/                             bun tests
+tests/                             offline tests and opt-in live checks
 ```
 
 ## Deploy

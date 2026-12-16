@@ -11,6 +11,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <script src="js/tab-vault.js"></script>
+  <script type="module" src="js/quote-editor.js"></script>
   <script type="module" src="site.js"></script>
 </head>
 <body>
@@ -36,7 +37,8 @@
         <h1 id="hero-title">Check it before it ships. <span>Keep the receipt.</span></h1>
         <p class="lede">VeriWeb runs deterministic release checks from your browser and hands back a SHA-256 receipt you can recompute yourself. Use the workbench with no account and no API key, or bring your own model key and let a four-agent network run the checks for you.</p>
         <p class="actions">
-          <a class="button" href="#workbench">Open the workbench</a>
+          <a class="button" href="#repair-this-quote">Repair This Quote</a>
+          <a class="button quiet" href="#free-checks">Open live checks</a>
           <a class="button quiet" href="./tools/#references">Review a DOI list</a>
           <a class="button quiet" href="./tools/">Explore hosted checks</a>
         </p>
@@ -57,10 +59,83 @@
         <p class="section-no">01</p>
         <div>
           <h2 id="workbench-title">Workbench</h2>
-          <p>Two checks run live against the ProofGate MCP endpoint, free, after you approve the request. Three more are paid checks, so this page shows recorded receipts for those. Nothing here needs an API key.</p>
+          <p>Review a journal draft in this tab, or <a href="#free-checks">check your own material</a>. Neither requires an API key.</p>
         </div>
       </header>
 
+      <article id="repair-this-quote" class="editor wrap" aria-labelledby="editor-title">
+        <p class="eyebrow">Journal editor · 60 seconds · No API key</p>
+        <h3 id="editor-title">Repair This Quote</h3>
+        <p>One word changes what the lab measured. Decide whether to correct the draft.</p>
+        <p id="editor-load" role="status">Checking the frozen example in this tab…</p>
+        <div id="editor-review" hidden>
+          <div class="editor-columns">
+            <div>
+              <h4>1 · Preflight against a synthetic source</h4>
+              <blockquote id="editor-source"></blockquote>
+              <p class="help">Source offsets start at zero and exclude the end position.</p>
+              <p class="editor-quote"><strong class="verified">A · Match</strong> <code id="editor-span-a"></code><br><q id="editor-a"></q></p>
+              <p class="editor-quote"><strong class="verified bad">B · Mismatch</strong> <code id="editor-span-b"></code><br><q id="editor-b"></q></p>
+            </div>
+            <div>
+              <h4>2 · Review the proposed correction</h4>
+              <p class="muted">Deterministic agent trace. No live model or external verifier runs.</p>
+              <ol class="editor-trace">
+                <li><code>verification_orchestrator</code> routes the draft to the auditor.</li>
+                <li><code>claim_and_citation_auditor</code> checks both passages with <code>local_quote_grounding</code>.</li>
+              </ol>
+              <p>Quote B at <code id="editor-mismatch"></code></p>
+              <p class="editor-diff"><del id="editor-old"></del> → <ins id="editor-new"></ins></p>
+              <p><q id="editor-proposed"></q></p>
+              <p class="help">Approval changes only the draft in this tab. Neither decision sends anything.</p>
+              <div class="editor-actions" id="editor-choice">
+                <button type="button" id="editor-deny" class="quiet">Deny Correction</button>
+                <button type="button" id="editor-approve">Approve Correction</button>
+              </div>
+              <p id="editor-decision" role="status" tabindex="-1"></p>
+            </div>
+          </div>
+
+          <h4>3 · Compare the receipts</h4>
+          <div class="editor-columns">
+            <section class="slip" aria-label="Before receipt">
+              <div class="slip-top"><div><h3>Before receipt</h3><p id="editor-before-summary"></p></div><span class="seal" id="editor-before-status"></span></div>
+              <q id="editor-before-text"></q>
+              <p class="help">Receipt SHA-256</p>
+              <code id="editor-before-hash"></code>
+            </section>
+            <section class="slip" aria-label="After receipt">
+              <div class="slip-top"><div><h3>After receipt</h3><p id="editor-after-summary"></p></div><span class="seal" id="editor-after-status" hidden></span></div>
+              <div id="editor-after-details" hidden>
+                <q id="editor-after-text"></q>
+                <p class="help">Receipt SHA-256</p>
+                <code id="editor-after-hash"></code>
+              </div>
+            </section>
+          </div>
+          <p class="help" id="editor-integrity"></p>
+          <div id="editor-tests" hidden>
+            <h4>Challenge the result</h4>
+            <p>Try each test on a copy. The receipts above and your download stay unchanged.</p>
+            <div class="editor-actions">
+              <button type="button" class="quiet" id="editor-tamper">Tamper 1 Byte</button>
+              <button type="button" class="quiet" id="editor-edit">Edit 1 Word Back</button>
+              <button type="button" class="quiet" id="editor-outage">Simulate Verifier Outage</button>
+            </div>
+            <p id="editor-probe" role="status"></p>
+          </div>
+          <div class="editor-actions" id="editor-finish" hidden>
+            <button type="button" id="editor-download">Download Evidence Bundle JSON</button>
+            <button type="button" class="quiet" id="editor-restart">Start a new review</button>
+          </div>
+          <p id="editor-error" role="alert"></p>
+        </div>
+        <p class="editor-links"><a href="fixtures/repair-this-quote-bundle.json" download>Frozen example (.json)</a> · <a href="scripts/verify-fixture.mjs" download>Offline verifier (.mjs)</a></p>
+        <p class="help">Download both files and run <code>node verify-fixture.mjs repair-this-quote-bundle.json</code> in the same folder.</p>
+      </article>
+
+      <h3 id="free-checks">Check your own material</h3>
+      <p class="panel-note">Two checks run live against ProofGate for free after you approve the request. The three paid checks have recorded samples.</p>
       <div class="bench">
         <div class="bench-forms">
           <div class="tabs" role="tablist" aria-label="Checks">
