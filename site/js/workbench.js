@@ -1,6 +1,6 @@
 import { CHECKS, FREE_LIMITS, LINKS, PARTNERS, PLANNED, PROOFGATE, SAMPLES, SAMPLE_IDS } from "./capabilities.js";
 import { McpError } from "./mcp-bridge.js";
-import { parseReceiptText, summarizeReceipt, verifyReceipt } from "./receipts.js";
+import { canonicalizeJson, parseReceiptText, sha256Hex, summarizeReceipt, verifyReceipt } from "./receipts.js";
 import { CallBudget, findSecret } from "./trust.js";
 
 const MAX_LEDGER = 30;
@@ -14,6 +14,26 @@ const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 const refuse = (reason, field = "") => ({ ok: false, reason, ...(field ? { field } : {}) });
 const isText = (value) => typeof value === "string" && value.trim().length > 0;
 const textList = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
+
+// ProofGate hashes the check target, excluding timestamp and baseline options.
+function liveTarget(tool, args) {
+  if (tool === "verify_claim_grounding") {
+    return {
+      normalize_whitespace: args.normalize_whitespace === true,
+      sources: args.sources.map(({ id, text }) => ({ id, length: text.length, text })),
+      claims: args.claims,
+    };
+  }
+  if (tool === "verify_email_auth" && args.snapshot !== undefined) {
+    return {
+      domain: args.domain.trim().replace(/\.$/, "").toLowerCase(),
+      mode: "snapshot",
+      dkim_selectors: (args.dkim_selectors ?? []).map(selector => selector.trim()).filter(Boolean),
+      snapshot: args.snapshot,
+    };
+  }
+  return null;
+}
 
 async function fetchSample(id) {
   const response = await fetch(new URL(`../fixtures/${id}.json`, import.meta.url), { credentials: "omit" });
@@ -60,6 +80,7 @@ export class Workbench {
       summary: entry.receipt.summary,
       finding_ids: entry.receipt.findings.map((finding) => finding.id),
       hash_verified: entry.verification.valid,
+      input_bound: entry.input_bound,
     };
   }
 
@@ -71,6 +92,7 @@ export class Workbench {
       receipt_id: entry.id,
       origin: entry.origin,
       hash_verified: entry.verification.valid,
+      input_bound: entry.input_bound,
       ...summary,
       findings,
       findings_omitted: summary.findings.length - findings.length,
@@ -106,8 +128,8 @@ export class Workbench {
     return Workbench.result(entry);
   }
 
-  add(receipt, verification, { origin, label, args = null }) {
-    const entry = { id: `r${++this.sequence}`, origin, label, receipt, verification, args, addedAt: this.now().toISOString() };
+  add(receipt, verification, { origin, label, args = null, input_bound = false }) {
+    const entry = { id: `r${++this.sequence}`, origin, label, receipt, verification, args, input_bound, addedAt: this.now().toISOString() };
     this.ledger.unshift(entry);
     if (this.ledger.length > MAX_LEDGER) this.ledger.length = MAX_LEDGER;
     this.changed(entry.id);
@@ -135,14 +157,17 @@ export class Workbench {
     return { ids: entry.receipt.findings.map((finding) => finding.id) };
   }
 
-  async run(tool, args, label) {
+  async run(tool, input, label) {
+    // Snapshot mutable caller arrays before waiting for consent.
+    const preview = JSON.stringify(input);
+    const args = JSON.parse(preview);
     const leak = findSecret(args, this.secrets());
     if (leak) return refuse(`Nothing was sent: ${leak} contains the AI provider key saved in this tab. Remove it and try again.`);
     if (!this.budget.take()) return refuse(`Nothing was sent: this page allows ${this.budget.maxCalls} live checks per minute. Wait a moment and try again.`);
     const decision = await this.consent.request({
       url: this.bridge.url,
       purpose: `Run ${tool} on ${PROOFGATE.name}`,
-      preview: JSON.stringify(args),
+      preview,
     });
     if (decision !== "allow") return refuse(`Contact with ${this.bridge.origin} was not allowed, so nothing was sent and no check ran.`);
     let reply;
@@ -169,7 +194,11 @@ export class Workbench {
     if (!verification.valid || receipt.tool !== tool) {
       return refuse(`The receipt from ${PROOFGATE.name} was discarded: ${verification.problems[0] || "it is for a different check."}`);
     }
-    return Workbench.result(this.add(receipt, verification, { origin: "live", label, args }));
+    const target = liveTarget(tool, args);
+    if (!target || receipt.target_hash !== await sha256Hex(canonicalizeJson(target))) {
+      return refuse(`The receipt from ${PROOFGATE.name} was discarded because its target_hash does not match the submitted input.`);
+    }
+    return Workbench.result(this.add(receipt, verification, { origin: "live", label, args, input_bound: true }));
   }
 
   async verifyClaimGrounding(input) {

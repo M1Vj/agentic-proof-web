@@ -60,9 +60,14 @@ test("the builder script can run under the locked content policy", () => {
 });
 
 test("the quote task identifies free receipt and local paths", () => {
-  expect(page).toContain('href="../#workbench"');
+  expect(page).toContain('href="../#free-checks"');
+  expect(home).toContain('id="free-checks"');
   expect(page).toContain("Exact matching is free here");
   expect(page).toContain("$('free-route').hidden = current !== 'proofgate'");
+});
+
+test("the hosted price names the additional platform cost beside the event rate", () => {
+  expect(page).toContain('id="price"></strong> / event, plus Apify platform usage');
 });
 
 for (const [name, [event, usd]] of Object.entries(prices)) {

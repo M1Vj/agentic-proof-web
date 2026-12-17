@@ -101,6 +101,14 @@ test("an unreachable, invalid or corrupted verifier result never reuses a previo
   assert.equal((await healthy()).status, "pass");
 });
 
+test("preflight rejects a substituted reference even with a valid new bundle digest", async () => {
+  const { bundle_sha256, ...changed } = structuredClone(fixture);
+  changed.agents.reverse();
+  const digest = await sha256Hex(canonicalizeJson(changed));
+  assert.notEqual(digest, bundle_sha256);
+  await assert.rejects(preflight({ ...changed, bundle_sha256: digest }), /reference bundle changed/);
+});
+
 test("changing the draft before load or after review prevents approval", async () => {
   const changed = structuredClone(fixture);
   changed.source += " ";

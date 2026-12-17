@@ -105,7 +105,11 @@ state and reports that.
 | No private context (`sly_data`) crosses a boundary: both allow-lists are empty. | the HOCON file | `tests/isolation.test.mjs` |
 | One allowed partner origin, closed policy. | `site/agent-manifest.json` | `tests/isolation.test.mjs` |
 | 8 model steps per agent; 24 agent calls, 4 partner calls, 90 s per question; depth 5. | HOCON file and runtime | `tests/site-actions.test.mjs`, `tests/isolation.test.mjs` |
-| A receipt whose hash does not match is discarded. | `site/js/workbench.js` | `tests/workbench.test.mjs` |
+| Live checks discard receipts that fail the receipt hash or submitted input hash check. | `site/js/workbench.js` | `tests/workbench.test.mjs` |
+
+The Cognizant runtime [pinned at `a631ef9a`](tools/agentify-website/UPSTREAM.json)
+follows redirects when fetching peer manifests and network files without asking again.
+It checks the 90-second deadline before agent and peer calls but does not interrupt a turn already in flight.
 
 **Where the key is kept.** The reference runtime saves key profiles to `localStorage`.
 On a shared origin such as `<user>.github.io` that storage is visible to every project

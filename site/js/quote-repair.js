@@ -2,6 +2,7 @@ import { canonicalizeJson, RECEIPT_SCHEMA, sha256Hex, verifyReceipt } from "./re
 
 // This example pins its inputs and clock. The public reference is never a live decision.
 const DRAFT_HASH = "be35ce2322c66d6028888f1eede7662faca4c451ce3a6de62f7b4548d351a75b";
+const APPROVED_BUNDLE_HASH = "6c7e0aed3822e12e537066aa29ab035293e25805642237f6f0d64ce498fe2024";
 const hash = (value) => sha256Hex(canonicalizeJson(value));
 const integrity = "SHA-256 proves byte integrity of recorded evidence and inputs, not independent truth of external claims.";
 
@@ -47,13 +48,15 @@ export async function ground(source, claims, baseline = null) {
 }
 
 export async function preflight(reference) {
-  const { source } = reference;
-  const claims = reference.before.metadata.claims;
   const { bundle_sha256, ...recorded } = reference;
-  if (await hash(recorded) !== bundle_sha256) throw new Error("The reference bundle changed.");
+  if (bundle_sha256 !== APPROVED_BUNDLE_HASH || await hash(recorded) !== APPROVED_BUNDLE_HASH) {
+    throw new Error("The reference bundle changed.");
+  }
+  const { source } = recorded;
+  const claims = recorded.before.metadata.claims;
   if (await hash({ source, claims }) !== DRAFT_HASH) throw new Error("The frozen draft changed.");
   const before = await ground(source, claims);
-  if (before.status !== "fail" || before.receipt_sha256 !== reference.before.receipt_sha256) {
+  if (before.status !== "fail" || before.receipt_sha256 !== recorded.before.receipt_sha256) {
     throw new Error("The preflight did not match the reference.");
   }
   return { source, before, consent: null, after: null };

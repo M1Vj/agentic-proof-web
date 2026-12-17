@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { EXAMPLES, FREE_LIMITS, PLANNED, SAMPLE_IDS } from "../site/js/capabilities.js";
 import { McpBridge } from "../site/js/mcp-bridge.js";
 import { CallBudget, ConsentGate } from "../site/js/trust.js";
+import { PageUi } from "../site/js/ui.js";
 import { Workbench } from "../site/js/workbench.js";
-import { readFixture, TEST_KEY } from "./helpers/harness.mjs";
+import { readFixture, readSite, TEST_KEY } from "./helpers/harness.mjs";
 import { MockMcp } from "./helpers/mock_mcp.mjs";
 
 const DRAFT = EXAMPLES["claims-draft"].arguments;
@@ -46,6 +47,9 @@ describe("workbench: a live check", () => {
     expect(result.ok).toBe(true);
     expect(result.status).toBe("fail");
     expect(result.hash_verified).toBe(true);
+    expect(result.input_bound).toBe(true);
+    expect(page.getReceipt(result.receipt_id).input_bound).toBe(true);
+    expect(page.getState().receipts_on_page[0].input_bound).toBe(true);
     expect(result.receipt_sha256).toBe((await readFixture("claims-draft")).receipt.receipt_sha256);
     expect(mock.requests.at(-1).params).toEqual({ name: "verify_claim_grounding", arguments: DRAFT });
     expect(prompts).toHaveLength(1);
@@ -59,6 +63,7 @@ describe("workbench: a live check", () => {
     const { page, mock } = bench();
     const result = await page.verifyEmailAuthSnapshot(emailInput());
     expect(result.ok).toBe(true);
+    expect(result.input_bound).toBe(true);
     const sent = mock.requests.at(-1).params.arguments;
     expect(sent).toEqual(EMAIL);
     expect(sent.snapshot).toBeDefined();
@@ -66,13 +71,20 @@ describe("workbench: a live check", () => {
 
   test("distinct SPF includes keep their own records in the preview and snapshot", async () => {
     const { page, mock, prompts } = bench();
+    // ProofGate core returned the same findings with this extra include, but new digests.
+    const { receipt } = await readFixture("email-snapshot");
+    mock.receiptFor = async () => ({
+      ...receipt,
+      target_hash: "f23960a52a7d1215fb8fa86a182d2ae4fa3b060cbd575e7f415f470a60b05395",
+      receipt_sha256: "ef29cde387a65c146033e00387081299ea09bb204ee845f687063bb2e54d8a78",
+    });
     const spf_includes = [
-      { domain: " _SPF.First.Example ", records: ["v=spf1 -all"] },
+      { domain: " _SPF.Mailhost.Example ", records: EMAIL.snapshot.spf_includes["_spf.mailhost.example"] },
       { domain: "_spf.second.example", records: ["v=spf1 ~all"] },
     ];
     const result = await page.verifyEmailAuthSnapshot(emailInput({ spf_includes }));
     expect(result.ok).toBe(true);
-    const expected = { "_spf.first.example": ["v=spf1 -all"], "_spf.second.example": ["v=spf1 ~all"] };
+    const expected = { ...EMAIL.snapshot.spf_includes, "_spf.second.example": ["v=spf1 ~all"] };
     expect(JSON.parse(prompts[0].preview).snapshot.spf_includes).toEqual(expected);
     expect(mock.requests.at(-1).params.arguments.snapshot.spf_includes).toEqual(expected);
   });
@@ -103,6 +115,59 @@ describe("workbench: a live check", () => {
 });
 
 describe("workbench: consent and credential isolation", () => {
+  test("consent shows the exact arguments, expands long Unicode previews and resets for the next prompt", async () => {
+    const html = await readSite("index.html");
+    const nodes = new Map([...html.matchAll(/id="(consent[\w-]*)"/g)].map(([, id]) => [id, {}]));
+    const get = id => nodes.get("consent" + id);
+    const previous = globalThis.document;
+    globalThis.document = { getElementById: id => nodes.get(id) };
+    try {
+      const { page } = bench();
+      const dialog = get("");
+      Object.assign(dialog, { showModal() {}, addEventListener(type, fn) { this[type] = fn; } });
+      get("-toggle").setAttribute = (name, value) => { get("-toggle")[name] = value; };
+      get("-title").focus = () => {};
+      new PageUi({ page }).bindConsent();
+      const preview = JSON.stringify("a".repeat(5998) + "🌿tail");
+      const pending = page.consent.prompt({ preview });
+      const toggle = get("-toggle");
+      expect(get("-summary").textContent).toContain("Showing first 6,000 of 6,005 characters");
+      expect(get("-preview").textContent).toBe(preview.slice(0, -5));
+      expect(toggle.hidden).toBe(false);
+      expect(toggle["aria-expanded"]).toBe("false");
+      expect(toggle.textContent).toBe("Show full payload");
+      toggle.onclick();
+      expect(toggle["aria-expanded"]).toBe("true");
+      expect(get("-preview").textContent).toBe(preview);
+      expect(get("-summary").textContent).not.toContain("Showing first");
+      toggle.onclick();
+      expect(get("-preview").textContent).toBe(preview.slice(0, -5));
+      dialog.close();
+      expect(await pending).toBe("decline");
+      expect(get("-preview").textContent).toBe("");
+      const short = JSON.stringify("b".repeat(5998));
+      const next = page.consent.prompt({ preview: short });
+      expect(get("-preview").textContent).toBe(short);
+      expect(toggle.hidden).toBe(true);
+      expect(get("-summary").textContent).not.toContain("Showing first");
+      dialog.close();
+      await next;
+    } finally {
+      if (previous === undefined) delete globalThis.document;
+      else globalThis.document = previous;
+    }
+  });
+
+  test("the submitted records cannot change while consent is pending", async () => {
+    const { page, mock, prompts } = bench();
+    const input = structuredClone(emailInput());
+    const pending = page.verifyEmailAuthSnapshot(input);
+    input.spf.push("unreviewed record");
+    expect((await pending).input_bound).toBe(true);
+    expect(mock.requests.at(-1).params.arguments).toEqual(JSON.parse(prompts[0].preview));
+    expect(page.ledger[0].args).toEqual(EMAIL);
+  });
+
   test("when the visitor declines, nothing is sent", async () => {
     const { page, mock } = bench({ answer: "decline" });
     const result = await page.verifyClaimGrounding(claimInput());
@@ -147,6 +212,26 @@ describe("workbench: consent and credential isolation", () => {
 });
 
 describe("workbench: fail closed", () => {
+  test("a stale passing receipt cannot validate a changed quote", async () => {
+    const { page } = bench();
+    const fixed = structuredClone(EXAMPLES["claims-fixed"].arguments);
+    const first = await page.verifyClaimGrounding(fixed);
+    expect(first.status).toBe("pass");
+    fixed.claims[0].verbatim_quote += " changed";
+    const stale = await page.verifyClaimGrounding(fixed);
+    expect(stale.ok).toBe(false);
+    expect(stale.reason).toContain("target_hash");
+    expect(page.ledger.map(entry => entry.id)).toEqual([first.receipt_id]);
+  });
+
+  test("an intact email receipt for a different snapshot is discarded", async () => {
+    const { page } = bench();
+    const stale = await page.verifyEmailAuthSnapshot(emailInput({ spf: ["v=spf1 -all"] }));
+    expect(stale.ok).toBe(false);
+    expect(stale.reason).toContain("target_hash");
+    expect(page.ledger).toHaveLength(0);
+  });
+
   test("a receipt whose hash does not match is discarded", async () => {
     const { page } = bench({ mock: new MockMcp({ tamper: true }) });
     const result = await page.verifyClaimGrounding(claimInput());
@@ -251,6 +336,7 @@ describe("workbench: samples, pasted receipts and state", () => {
       const result = await page.showSample(id);
       expect(result.ok).toBe(true);
       expect(result.origin).toBe("recorded sample");
+      expect(result.input_bound).toBe(false);
       expect(result.note).toMatch(/not a check of the visitor's own material/);
     }
     expect(mock.requests).toHaveLength(0);
@@ -274,7 +360,10 @@ describe("workbench: samples, pasted receipts and state", () => {
   test("a pasted receipt is added only when its hash verifies", async () => {
     const { page } = bench();
     const { receipt } = await readFixture("merchant-feed");
-    expect((await page.importReceipt(JSON.stringify(receipt))).ok).toBe(true);
+    const pasted = await page.importReceipt(JSON.stringify(receipt));
+    expect(pasted.ok).toBe(true);
+    expect(pasted.hash_verified).toBe(true);
+    expect(pasted.input_bound).toBe(false);
     const forged = await page.importReceipt(JSON.stringify({ ...receipt, status: "pass" }));
     expect(forged.ok).toBe(false);
     expect(forged.verification.computed).not.toBe(receipt.receipt_sha256);

@@ -32,6 +32,64 @@ describe("MCP bridge over HTTP", () => {
     expect(mock.methods.filter((method) => method === "initialize")).toHaveLength(1);
   });
 
+  test("concurrent list and call wait for one complete handshake", async () => {
+    const mock = new MockMcp({ protocolVersion: "2025-06-18" });
+    const notifying = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const sent = [];
+    const bridge = new McpBridge({
+      url: "https://mcp.test/mcp",
+      fetchImpl: async (url, init) => {
+        const { method } = JSON.parse(init.body);
+        sent.push(method);
+        if (method === "notifications/initialized") {
+          notifying.resolve();
+          await release.promise;
+        }
+        return mock.fetchImpl(url, init);
+      },
+    });
+    const list = bridge.listTools();
+    const call = bridge.callTool("verify_claim_grounding", EXAMPLES["claims-draft"].arguments);
+    await notifying.promise;
+    const secondList = bridge.listTools();
+    await Promise.resolve();
+    const beforeReady = [...sent];
+    release.resolve();
+    await Promise.all([list, call, secondList]);
+    expect(beforeReady).toEqual(["initialize", "notifications/initialized"]);
+    expect(sent.slice(2).sort()).toEqual(["tools/call", "tools/list", "tools/list"]);
+    for (const request of mock.requests.slice(1)) expect(request.headers["mcp-protocol-version"]).toBe("2025-06-18");
+  });
+
+  test("a failed notification rejects all waiters and allows a fresh handshake", async () => {
+    const mock = new MockMcp();
+    const bridge = new McpBridge({
+      url: "https://mcp.test/mcp",
+      fetchImpl: async (url, init) => {
+        const response = await mock.fetchImpl(url, init);
+        return mock.requests.length === 2 ? new Response(null, { status: 503 }) : response;
+      },
+    });
+    const results = await Promise.allSettled([bridge.listTools(), bridge.listTools()]);
+    expect(results.map(result => result.reason?.code)).toEqual(["http_error", "http_error"]);
+    expect(mock.methods).toEqual(["initialize", "notifications/initialized"]);
+    await bridge.listTools();
+    expect(mock.methods.slice(2)).toEqual(["initialize", "notifications/initialized", "tools/list"]);
+  });
+
+  test("a queued request cannot use a replacement session during its handshake", async () => {
+    const mock = new MockMcp();
+    const bridge = new McpBridge({ url: "https://mcp.test/mcp", fetchImpl: mock.fetchImpl });
+    await bridge.initialize();
+    const queued = bridge.listTools();
+    bridge.reset();
+    const fresh = bridge.listTools();
+    await expect(queued).rejects.toMatchObject({ code: "session_reset" });
+    await fresh;
+    expect(mock.methods.slice(2)).toEqual(["initialize", "notifications/initialized", "tools/list"]);
+  });
+
   test("requests carry only allow-listed headers, and never credentials", async () => {
     const seen = [];
     const mock = new MockMcp();

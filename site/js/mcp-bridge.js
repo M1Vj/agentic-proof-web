@@ -46,10 +46,12 @@ export class McpBridge {
     this.timeoutMs = timeoutMs;
     this.rpcId = 0;
     this.session = null;
+    this._initPromise = null;
   }
 
   reset() {
     this.session = null;
+    this._initPromise = null;
   }
 
   headers() {
@@ -62,7 +64,12 @@ export class McpBridge {
     return headers;
   }
 
-  async send(method, params, { notification = false } = {}) {
+  #assertCurrent(session) {
+    if (this.session !== session) throw new McpError("session_reset", "The MCP session was reset during the request.");
+  }
+
+  async send(method, params, { notification = false, session = this.session } = {}) {
+    this.#assertCurrent(session);
     const body = { jsonrpc: "2.0", method, params: params ?? {} };
     if (!notification) body.id = ++this.rpcId;
     const headers = this.headers();
@@ -94,10 +101,12 @@ export class McpBridge {
     } finally {
       clearTimeout(timer);
     }
+    this.#assertCurrent(session);
     const sessionId = response.headers?.get?.("Mcp-Session-Id");
-    if (sessionId && this.session) this.session.sessionId = sessionId;
+    if (sessionId && session) session.sessionId = sessionId;
     if (notification) {
       this.onWire?.({ direction: "response", method, id: null, status: response.status, body: null });
+      if (!response.ok) throw new McpError("http_error", `${this.origin} answered HTTP ${response.status}.`, { status: response.status });
       return null;
     }
     if (text.length > MAX_RESPONSE_BYTES) throw new McpError("too_large", "The server's reply is larger than this page accepts.");
@@ -128,34 +137,38 @@ export class McpBridge {
     return message.result;
   }
 
-  async initialize() {
-    if (this.session) return this.session;
-    this.session = { protocolVersion: "", sessionId: "", serverInfo: null };
+  initialize() {
+    return this._initPromise ??= this.#startSession();
+  }
+
+  async #startSession() {
+    const session = { protocolVersion: "", sessionId: "", serverInfo: null };
+    this.session = session;
     try {
       const result = await this.send("initialize", { protocolVersion: REQUESTED_PROTOCOL, capabilities: {}, clientInfo: CLIENT_INFO });
       if (typeof result?.protocolVersion !== "string" || !result.capabilities?.tools) {
         throw new McpError("bad_response", "The server did not offer MCP tools.");
       }
-      this.session.protocolVersion = result.protocolVersion;
-      this.session.serverInfo = result.serverInfo || null;
-      await this.send("notifications/initialized", {}, { notification: true });
-      return this.session;
+      session.protocolVersion = result.protocolVersion;
+      session.serverInfo = result.serverInfo || null;
+      await this.send("notifications/initialized", {}, { notification: true, session });
+      return session;
     } catch (error) {
-      this.session = null;
+      if (this.session === session) this.reset();
       throw error;
     }
   }
 
   async listTools() {
-    await this.initialize();
-    const result = await this.send("tools/list", {});
+    const session = await this.initialize();
+    const result = await this.send("tools/list", {}, { session });
     if (!Array.isArray(result?.tools)) throw new McpError("bad_response", "The server returned no tool list.");
     return result.tools;
   }
 
   async callTool(name, args) {
-    await this.initialize();
-    const result = await this.send("tools/call", { name, arguments: args ?? {} });
+    const session = await this.initialize();
+    const result = await this.send("tools/call", { name, arguments: args ?? {} }, { session });
     const text = (result?.content || []).filter((part) => part?.type === "text").map((part) => part.text).join("\n");
     if (result?.isError) {
       let detail = null;

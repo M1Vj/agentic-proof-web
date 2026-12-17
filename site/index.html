@@ -423,8 +423,9 @@
       <dt>Not included</dt><dd>Your AI provider key, your chat and any cookies. The service does see which site is asking.</dd>
     </dl>
     <details>
-      <summary>Exactly what is sent</summary>
-      <pre id="consent-preview"></pre>
+      <summary id="consent-summary">Tool arguments (JSON)</summary>
+      <button id="consent-toggle" type="button" class="quiet small" aria-controls="consent-preview" hidden>Show full payload</button>
+      <pre id="consent-preview" tabindex="0"></pre>
     </details>
     <form method="dialog" class="consent-actions">
       <button value="allow">Send once</button>

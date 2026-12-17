@@ -403,7 +403,8 @@ export class PageUi {
         el("dt", { text: "Input hash" }), el("dd", { class: "mono wrap", text: receipt.target_hash }),
         el("dt", { text: "Receipt SHA-256" }), el("dd", { class: "mono wrap", text: receipt.receipt_sha256 }),
         el("dt", { text: "Recomputed here" }), el("dd", { class: "mono wrap", text: verification.computed }),
-        el("dt", { text: "Verdict" }), el("dd", { class: verification.valid ? "verified" : "verified bad", text: verification.valid ? `Match, over ${verification.canonicalBytes.toLocaleString("en-US")} canonical bytes` : "No match" })),
+        el("dt", { text: "Receipt integrity" }), el("dd", { class: verification.valid ? "verified" : "verified bad", text: verification.valid ? `Match, over ${verification.canonicalBytes.toLocaleString("en-US")} canonical bytes` : "No match" }),
+        el("dt", { text: "Input match" }), el("dd", { text: entry.input_bound ? "Input hash matches the submitted material." : "No submitted input was verified." })),
       el("h4", { text: `Findings (${receipt.findings.length})` }),
       receipt.findings.length
         ? el("ul", { class: "findings" }, receipt.findings.map((finding) => el("li", { "data-severity": finding.severity },
@@ -429,7 +430,7 @@ export class PageUi {
         isLive && el("button", { type: "button", class: "quiet small", text: "Use as baseline", onclick: () => this.useAsBaseline(entry) }),
         el("button", { type: "button", class: "link", text: "Remove", onclick: () => this.page.removeReceipt(entry.id) })),
       note,
-      entry.args && el("details", {}, el("summary", { text: "Request that produced it" }), el("pre", { text: JSON.stringify(entry.args, null, 2) })),
+      entry.args && el("details", {}, el("summary", { text: entry.input_bound ? "Submitted arguments" : "Recorded sample arguments" }), el("pre", { text: JSON.stringify(entry.args, null, 2) })),
       el("details", {}, el("summary", { text: "Receipt JSON" }), el("pre", { text: JSON.stringify(receipt, null, 2) })),
     ];
     inspector.replaceChildren(...parts.filter(Boolean));
@@ -489,19 +490,36 @@ export class PageUi {
         resolve("decline");
         return;
       }
-      let shown = preview;
-      try {
-        shown = JSON.stringify(JSON.parse(preview), null, 2);
-      } catch {
-        shown = String(preview);
-      }
-      const hidden = shown.length - MAX_PREVIEW_CHARS;
-      $("consent-sentence").textContent = `This page is about to send the texts below to ${PROOFGATE.name} so it can run the check. Nothing has been sent yet.`;
+      $("consent-sentence").textContent = `This page will send the tool arguments below to ${PROOFGATE.name} to run the check. Nothing has been sent yet.`;
       $("consent-origin").textContent = origin;
       $("consent-purpose").textContent = purpose;
-      $("consent-preview").textContent = hidden > 0 ? `${shown.slice(0, MAX_PREVIEW_CHARS)}\n… and ${hidden.toLocaleString("en-US")} more characters` : shown;
+      // Count Unicode code points without splitting a surrogate pair at the cutoff.
+      let count = 0;
+      let end = 0;
+      for (const char of preview) {
+        if (++count <= MAX_PREVIEW_CHARS) end += char.length;
+      }
+      const total = count.toLocaleString("en-US");
+      const limit = MAX_PREVIEW_CHARS.toLocaleString("en-US");
+      const toggle = $("consent-toggle");
+      const payload = $("consent-preview");
+      toggle.hidden = count <= MAX_PREVIEW_CHARS;
+      const render = (full) => {
+        $("consent-summary").textContent = full
+          ? `Tool arguments (JSON) · Showing all ${total} characters`
+          : `Tool arguments (JSON) · Showing first ${limit} of ${total} characters`;
+        payload.textContent = full ? preview : preview.slice(0, end);
+        toggle.textContent = full ? `Show first ${limit}` : "Show full payload";
+        toggle.setAttribute("aria-expanded", String(full));
+        toggle.onclick = () => render(!full);
+      };
+      render(toggle.hidden);
       dialog.returnValue = "decline";
-      dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
+      dialog.addEventListener("close", () => {
+        toggle.onclick = null;
+        payload.textContent = "";
+        resolve(dialog.returnValue);
+      }, { once: true });
       dialog.showModal();
       $("consent-title").focus();
     });
