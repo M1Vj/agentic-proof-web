@@ -480,7 +480,8 @@
         id = id.replace(/^doi:\s*/i, '');
       }
       if (id.split('/').some(part => part === '.' || part === '..')) return null;
-      id = id.toLowerCase().replace(/[.,;]+$/, '');
+      // DOI matching folds only Basic Latin (DOI Handbook §3.4.4).
+      id = id.replace(/[A-Z]/g, (letter) => letter.toLowerCase()).replace(/[.,;]+$/, '');
       return id.length <= 512 && /^10\.\d{4,}(?:\.\d+)*\/[^\s\p{Cc}\p{Cs}\\]+$/u.test(id) &&
         !id.split('/').some(part => part === '.' || part === '..') ? id : null;
     }
