@@ -522,6 +522,35 @@ test("parseReferenceList reports normalized duplicates with blank lines, conflic
   expect(mixed.missingTitleLines).toEqual([1, 4]);
 });
 
+test("parseReferenceList folds ASCII case without conflating non-ASCII DOI suffixes", () => {
+  const parsed = parseReferenceList([
+    "10.1234/ÉFIGURE\tFirst fictional reference",
+    "https://doi.org/10.1234/%C3%89figure\tSame fictional identifier",
+    "https://doi.org/10.1234/%C3%A9FIGURE\tDistinct fictional identifier",
+  ].join("\n"));
+
+  expect(parsed.issues).toEqual([]);
+  expect(parsed.distinctCount).toBe(2);
+  expect(parsed.duplicates.map(({ doi, lines }) => ({ doi, lines }))).toEqual([
+    { doi: "10.1234/Éfigure", lines: [1, 2] },
+  ]);
+  expect(parsed.items.map(({ doi }) => doi)).toEqual([
+    "10.1234/Éfigure",
+    "10.1234/Éfigure",
+    "10.1234/éfigure",
+  ]);
+});
+
+test("parseReferenceList does not normalize Unicode DOI suffixes", () => {
+  const parsed = parseReferenceList("10.1234/caf\u00e9\n10.1234/cafe\u0301");
+  expect(parsed.issues).toEqual([]);
+  expect(parsed.duplicates).toEqual([]);
+  expect(parsed.items.map(({ doi }) => doi)).toEqual([
+    "10.1234/caf\u00e9",
+    "10.1234/cafe\u0301",
+  ]);
+});
+
 test("references review avoids noisy per-keystroke live count, guards sample exports, recovers from invalid input, and clears stale state", async () => {
   // Static accessibility check: #ref-count and #ref-review must not spam live announcements per keystroke.
   expect(page).not.toMatch(/id="ref-count"[^>]*aria-live=/);
