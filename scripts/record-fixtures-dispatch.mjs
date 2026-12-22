@@ -1,27 +1,32 @@
 const REPO = "--proofgate-repo";
 const SKIP_HOSTED = "--skip-hosted";
+const USAGE = "Usage: bun run record [--proofgate-repo <path> [--skip-hosted]]";
+
+function parseDispatchArgs(args) {
+  if (args.length === 0) return { repo: null, skipHosted: false };
+
+  const skipFirst = args[0] === SKIP_HOSTED;
+  const skipHosted = skipFirst || args.at(-1) === SKIP_HOSTED;
+  const [flag, repo] = skipFirst ? args.slice(1) : args;
+  if (
+    args.length !== (skipHosted ? 3 : 2) || flag !== REPO ||
+    typeof repo !== "string" || !repo.trim() || repo.trim().startsWith("-")
+  ) {
+    throw new Error(USAGE);
+  }
+
+  return { repo, skipHosted };
+}
 
 export async function dispatchFixtureRecording(
   args,
   { makeOutput, recordHosted, recordCli, resolveRepo, onNoRepo },
 ) {
-  if (args.includes(SKIP_HOSTED)) {
-    const [first, second, third] = args;
-    let repo;
-    if (first === SKIP_HOSTED && second === REPO) repo = third;
-    if (first === REPO && third === SKIP_HOSTED) repo = second;
-    if (args.length !== 3 || !repo?.trim() || repo.startsWith("-")) {
-      throw new Error("Usage: --skip-hosted requires exactly one --proofgate-repo <path> and no other arguments.");
-    }
-    const checkout = resolveRepo(repo);
-    await makeOutput();
-    await recordCli(checkout);
-    return;
-  }
+  const { repo, skipHosted } = parseDispatchArgs(args);
+  const checkout = repo === null ? null : resolveRepo(repo);
 
-  const repoFlag = args.indexOf(REPO);
   await makeOutput();
-  await recordHosted();
-  if (repoFlag >= 0) await recordCli(resolveRepo(args[repoFlag + 1]));
-  else onNoRepo();
+  if (!skipHosted) await recordHosted();
+  if (repo === null) onNoRepo();
+  else await recordCli(checkout);
 }

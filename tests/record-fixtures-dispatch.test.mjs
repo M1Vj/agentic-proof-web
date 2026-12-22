@@ -18,10 +18,12 @@ function fixture() {
 
 const SKIP = "--skip-hosted";
 const REPO = "--proofgate-repo";
+const USAGE = /Usage: bun run record/;
 
 for (const [name, args, expected] of [
   ["default", [], ["mkdir", "hosted", "no-repo"]],
-  ["existing checkout", [REPO, "repo"], ["mkdir", "hosted", "resolve:repo", "cli:resolved:repo"]],
+  ["existing checkout", [REPO, "repo"], ["resolve:repo", "mkdir", "hosted", "cli:resolved:repo"]],
+  ["hosted with dash-prefixed checkout", [REPO, "./-repo"], ["resolve:./-repo", "mkdir", "hosted", "cli:resolved:./-repo"]],
   ["skip first", [SKIP, REPO, "repo"], ["resolve:repo", "mkdir", "cli:resolved:repo"]],
   ["skip last", [REPO, "./-repo", SKIP], ["resolve:./-repo", "mkdir", "cli:resolved:./-repo"]],
 ]) {
@@ -32,22 +34,66 @@ for (const [name, args, expected] of [
   });
 }
 
-for (const args of [
-  [SKIP], [SKIP, REPO], [REPO, SKIP], [SKIP, REPO, ""], [SKIP, REPO, "   "],
-  [SKIP, REPO, "--not-a-path"], [SKIP, REPO, "repo", SKIP],
-  [SKIP, REPO, "repo", REPO, "other"], [SKIP, REPO, "repo", "--extra"],
+const rejectedArgs = [
+  // malformed skip-hosted forms
+  [SKIP],
+  [SKIP, REPO],
+  [REPO, SKIP],
+  [SKIP, REPO, ""],
+  [SKIP, REPO, "   "],
+  [SKIP, REPO, "--not-a-path"],
+  [SKIP, REPO, "repo", SKIP],
+  [SKIP, REPO, "repo", REPO, "other"],
+  [SKIP, REPO, "repo", "--extra"],
   [REPO, SKIP, "repo"],
-]) {
+  [SKIP, "repo", REPO],
+  [SKIP, SKIP, REPO, "repo"],
+  [SKIP, REPO, REPO],
+  [SKIP, REPO, "repo", REPO],
+  // malformed hosted-first forms (must be rejected before hosted runs)
+  ["repo"],
+  [REPO],
+  [REPO, ""],
+  [REPO, "   "],
+  [REPO, "--not-a-path"],
+  [REPO, "  --not-a-path"],
+  [REPO, "./-repo", "extra"],
+  [REPO, "./-repo", "--extra"],
+  [REPO, "./-repo", SKIP, "extra"],
+  [REPO, "./-repo", SKIP, SKIP],
+  [REPO, "repo", REPO, "other"],
+  [REPO, "repo", REPO],
+  [REPO, REPO],
+  // unknown or misspelled flags
+  ["--help"],
+  ["--extra"],
+  ["--skip-host"],
+  [REPO, "repo", "--skip-host"],
+  ["--skip-host", REPO, "repo"],
+  ["--skip-hosted", "--proofgate-rep", "repo"],
+  ["--proofgate-rep", "repo"],
+  ["--skip-hosted=1", REPO, "repo"],
+  ["--proofgate-repo=repo"],
+  [REPO, "repo", SKIP, "--extra"],
+];
+
+for (const args of rejectedArgs) {
   test(`fixture recorder rejects ${JSON.stringify(args)} without effects`, async () => {
     const { calls, io } = fixture();
-    await assert.rejects(dispatchFixtureRecording(args, io), /--skip-hosted requires exactly one --proofgate-repo/);
+    await assert.rejects(dispatchFixtureRecording(args, io), USAGE);
     assert.deepEqual(calls, []);
   });
 }
 
-test("fixture recorder: bad checkout resolution has no recording effects", async () => {
-  const { calls, io } = fixture();
-  io.resolveRepo = () => { throw new Error("fixture bad checkout"); };
-  await assert.rejects(dispatchFixtureRecording([SKIP, REPO, "repo"], io), /fixture bad checkout/);
-  assert.deepEqual(calls, []);
-});
+for (const [name, args] of [
+  ["hosted checkout", [REPO, "repo"]],
+  ["skip first", [SKIP, REPO, "repo"]],
+  ["skip last", [REPO, "repo", SKIP]],
+]) {
+  test(`fixture recorder: ${name} resolution failure has no recording effects`, async () => {
+    const { calls, io } = fixture();
+    io.resolveRepo = () => { throw new Error("fixture bad checkout"); };
+    await assert.rejects(dispatchFixtureRecording(args, io), /fixture bad checkout/);
+    assert.deepEqual(calls, []);
+  });
+}
