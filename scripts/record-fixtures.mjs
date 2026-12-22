@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { EXAMPLES, PROOFGATE } from "../site/js/capabilities.js";
 import { McpBridge } from "../site/js/mcp-bridge.js";
 import { verifyReceipt } from "../site/js/receipts.js";
+import { dispatchFixtureRecording } from "./record-fixtures-dispatch.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const OUT = path.join(ROOT, "site", "fixtures");
@@ -106,8 +107,10 @@ async function recordCli(repo) {
   }
 }
 
-const repoFlag = process.argv.indexOf("--proofgate-repo");
-await mkdir(OUT, { recursive: true });
-await recordHosted();
-if (repoFlag > 0) await recordCli(path.resolve(process.argv[repoFlag + 1]));
-else console.log("Skipped the CLI samples: pass --proofgate-repo <path>.");
+await dispatchFixtureRecording(process.argv.slice(2), {
+  makeOutput: () => mkdir(OUT, { recursive: true }),
+  recordHosted,
+  recordCli,
+  resolveRepo: path.resolve,
+  onNoRepo: () => console.log("Skipped the CLI samples: pass --proofgate-repo <path>."),
+});
