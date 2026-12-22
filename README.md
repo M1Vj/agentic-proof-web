@@ -41,7 +41,7 @@ SHA-256 proves byte integrity of recorded evidence and inputs, not independent t
 
 [Prepare a hosted check](https://m1vj.github.io/agentic-proof-web/tools/) for citations, quotes, SEC filings, package licenses or page metadata. Preview the input and price for free. Running an Actor on Apify is a separate paid step.
 
-[Prepare a bibliography audit](https://m1vj.github.io/agentic-proof-web/tools/#references) by pasting up to 25 DOIs, one per line. Paste a second spreadsheet column for titles you want to compare. Review the JSON before sharing it. Only the optional hosted step checks academic indexes. The listed price is $0.02 per audit event, including partial receipts. Confirm pricing on Apify before running.
+[Prepare a bibliography audit](https://m1vj.github.io/agentic-proof-web/tools/#references) by pasting up to 25 DOIs, one per line. To compare titles, paste only the data rows from both spreadsheet columns. Leave out the header row. On each row, put the DOI first and, if there’s a title, add it after one tab. Review the JSON before sharing it. Only the optional hosted step checks academic indexes. The listed price is $0.02 per audit event, including partial receipts. Confirm pricing on Apify before running.
 
 Check release material before it ships, and keep a receipt you can verify yourself.
 
