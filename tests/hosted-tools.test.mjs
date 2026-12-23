@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { PLANNED } from "../site/js/capabilities.js";
 
 const page = readFileSync(new URL("../site/tools/index.html", import.meta.url), "utf8");
 const home = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
@@ -654,6 +655,41 @@ test("homepage provides prominent ./tools/#references entry with accurate local 
   expect(home).toContain("Partial results can also be billed");
   expect(home).toContain("Confirm the total before running");
   expect(home).not.toMatch(/\b(?:free Apify credit|refund guarantee|SLA)\b/i);
+});
+
+const homeBuilders = home.match(/<h3 id="builders-title">[\s\S]*?<\/div>/)?.[0] ?? "";
+const homeBuilderLinks = [...homeBuilders.matchAll(/<li><a href="([^"]+)">([^<]+)<\/a><span>([^<]+)<\/span><\/li>/g)]
+  .map(([, href, label, scope]) => ({ href, label, scope }));
+
+test("static homepage links cover every request builder once", () => {
+  expect(homeBuilderLinks.map(link => link.href)).toEqual([
+    "./tools/#citepulse", "./tools/#stacklens", "./tools/#edgarpulse", "./tools/#pkgguard", "./tools/#proofgate",
+  ]);
+  expect(homeBuilderLinks.map(link => link.href.split("#")[1]).sort()).toEqual(Object.keys(tasks).sort());
+  expect(homeBuilders.match(/<li\b/g)).toHaveLength(homeBuilderLinks.length);
+  expect(readFileSync(new URL("../site/js/ui.js", import.meta.url), "utf8")).not.toContain("planned-list");
+});
+
+for (const name of Object.keys(prices)) {
+  test("the homepage " + name + " link opens its own builder with a ready request", () => {
+    // Unknown hashes fall back to CitePulse, so check the opened builder as well as the href.
+    const link = homeBuilderLinks.find(({ label }) => label === tasks[name].task + " with " + tasks[name].name);
+    expect(link).toBeDefined();
+    const app = bootBuilder(new URL(link.href, "https://example.test/").hash);
+    expect(app.byId.get("name").textContent).toBe(tasks[name].name);
+    expect(app.byId.get("listing").href).toBe("https://apify.com/m1vj/" + name + "-mcp");
+    expect(JSON.parse(app.byId.get("json").textContent).tool).toBe(tasks[name].tool);
+  });
+}
+
+test("homepage builder copy separates free preparation, paid runs and agent access", () => {
+  expect(homeBuilders).toContain("Prepare a request for free in this tab.");
+  expect(homeBuilders).toContain("Paid runs are optional and depend on availability on Apify.");
+  expect(homeBuilders).toContain("including platform usage");
+  expect(homeBuilders).toContain('href="#free-checks"');
+  const boundary = homeBuilders.match(/The agents on this page cannot call ([^.]+)\./)?.[1] ?? "";
+  for (const server of PLANNED) expect(boundary).toContain(server.name.replace(" MCP", ""));
+  expect(boundary).not.toContain("ProofGate");
 });
 
 test("all repeated DOIs and missing title lines remain discoverable within the batch limit", () => {

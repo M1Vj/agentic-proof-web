@@ -365,6 +365,7 @@ pre {
 .endpoint { white-space: pre-wrap; }
 .planned { display: grid; margin-top: 10px; }
 .planned li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px dashed var(--rule); font-size: 0.9375rem; }
+.planned li a { justify-self: start; display: flex; align-items: center; min-height: 44px; font-weight: 600; }
 .planned li span { color: var(--ink-2); }
 
 .colophon { border-top: 1px solid var(--rule-strong); padding: 24px 0 56px; font-size: 0.875rem; color: var(--ink-2); display: grid; gap: 8px; }

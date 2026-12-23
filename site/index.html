@@ -401,9 +401,16 @@
         <div>
           <h3>Review a DOI list</h3>
           <p><a href="./tools/#references">Review up to 25 DOIs</a> for free. The browser checks formatting, duplicates and missing titles. To verify records against academic indexes, you can run CitePulse on Apify for $0.02 per batch. Partial results can also be billed. Confirm the total before running.</p>
-          <h3>Other tools outside this workbench</h3>
-          <p>These servers run separately. The agents on this page cannot call them.</p>
-          <ul id="planned-list" class="planned"></ul>
+          <h3 id="builders-title">Prepare a hosted check</h3>
+          <p>Prepare a request for free in this tab. Each builder shows the event price. Paid runs are optional and depend on availability on Apify. Check the total there, including platform usage, before you run.</p>
+          <ul id="planned-list" class="planned" aria-labelledby="builders-title">
+            <li><a href="./tools/#citepulse">Verify a citation with CitePulse</a><span>One DOI, with an optional title to compare against the indexed record.</span></li>
+            <li><a href="./tools/#stacklens">Review page SEO with StackLens</a><span>Canonical link, Open Graph tags and headings in draft HTML you paste. It does not fetch a live site.</span></li>
+            <li><a href="./tools/#edgarpulse">Find SEC filings with EdgarPulse</a><span>Recent 10-K, 10-Q or 8-K filings for one ticker or CIK.</span></li>
+            <li><a href="./tools/#pkgguard">Log a license with PkgGuard</a><span>The declared license of one public npm package at an exact version.</span></li>
+            <li><a href="./tools/#proofgate">Match a quote with ProofGate</a><span>One quote against one source excerpt, word for word. The builder matches it for free.</span></li>
+          </ul>
+          <p>For a free ProofGate receipt, use the <a href="#free-checks">live checks</a>. The agents on this page cannot call CitePulse, StackLens, EdgarPulse or PkgGuard.</p>
         </div>
       </div>
     </section>

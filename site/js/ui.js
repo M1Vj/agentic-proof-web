@@ -1,4 +1,4 @@
-import { CHECKS, EXAMPLES, FREE_LIMITS, PARTNERS, PLANNED, PROOFGATE, SAMPLES } from "./capabilities.js";
+import { CHECKS, EXAMPLES, FREE_LIMITS, PARTNERS, PROOFGATE, SAMPLES } from "./capabilities.js";
 import { verifyReceipt } from "./receipts.js";
 
 const MAX_LOG_LINES = 60;
@@ -695,7 +695,6 @@ export class PageUi {
 
 
   renderStatic() {
-    $("planned-list").replaceChildren(...PLANNED.map((server) => el("li", {}, el("strong", { text: server.name }), el("span", { text: server.job }))));
     $("network-url").textContent = new URL("veriweb_verification", document.baseURI).href;
   }
 }
