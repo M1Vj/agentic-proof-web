@@ -523,6 +523,67 @@ test("parseReferenceList reports normalized duplicates with blank lines, conflic
   expect(mixed.missingTitleLines).toEqual([1, 4]);
 });
 
+test("parseReferenceList folds ASCII case without conflating non-ASCII DOI suffixes", () => {
+  const parsed = parseReferenceList([
+    "10.1234/ÉFIGURE\tFirst fictional reference",
+    "https://doi.org/10.1234/%C3%89figure\tSame fictional identifier",
+    "https://doi.org/10.1234/%C3%A9FIGURE\tDistinct fictional identifier",
+  ].join("\n"));
+
+  expect(parsed.issues).toEqual([]);
+  expect(parsed.distinctCount).toBe(2);
+  expect(parsed.duplicates.map(({ doi, lines }) => ({ doi, lines }))).toEqual([
+    { doi: "10.1234/Éfigure", lines: [1, 2] },
+  ]);
+  expect(parsed.items.map(({ doi }) => doi)).toEqual([
+    "10.1234/Éfigure",
+    "10.1234/Éfigure",
+    "10.1234/éfigure",
+  ]);
+});
+
+test("parseReferenceList does not normalize Unicode DOI suffixes", () => {
+  const parsed = parseReferenceList("10.1234/caf\u00e9\n10.1234/cafe\u0301");
+  expect(parsed.issues).toEqual([]);
+  expect(parsed.duplicates).toEqual([]);
+  expect(parsed.items.map(({ doi }) => doi)).toEqual([
+    "10.1234/caf\u00e9",
+    "10.1234/cafe\u0301",
+  ]);
+});
+
+test("local citation previews keep non-ASCII DOI identities in both modes", () => {
+  const app = bootBuilder("#references");
+  app.setField("input-references", [
+    "10.1234/ÉFIGURE",
+    "https://doi.org/10.1234/%C3%89figure",
+    "https://doi.org/10.1234/%C3%A9FIGURE",
+  ].join("\n"));
+
+  expect(app.byId.get("ref-count").textContent).toContain("3 of 25 references ready (2 distinct · 1 repeated row)");
+  const review = app.readText(app.byId.get("ref-review-list"));
+  expect(review).toContain("10.1234/Éfigure (lines 1, 2)");
+  expect(review).not.toContain("10.1234/Éfigure (lines 1, 2, 3)");
+  expect(JSON.parse(app.byId.get("json").textContent)).toEqual({
+    tool: "check_reference_list",
+    arguments: {
+      references: [
+        { doi: "10.1234/Éfigure" },
+        { doi: "10.1234/Éfigure" },
+        { doi: "10.1234/éfigure" },
+      ],
+    },
+  });
+
+  app.byId.get("mode-single").click();
+  app.setField("input-title", "");
+  app.setField("input-doi", "https://doi.org/10.1234/%C3%89FIGURE");
+  expect(JSON.parse(app.byId.get("json").textContent)).toEqual({
+    tool: "verify_doi_and_citation",
+    arguments: { doi: "10.1234/Éfigure" },
+  });
+});
+
 test("references review avoids noisy per-keystroke live count, guards sample exports, recovers from invalid input, and clears stale state", async () => {
   // Static accessibility check: #ref-count and #ref-review must not spam live announcements per keystroke.
   expect(page).not.toMatch(/id="ref-count"[^>]*aria-live=/);
