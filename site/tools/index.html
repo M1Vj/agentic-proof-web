@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-4QoJ0Q6n8nJCdCNPHbZhpYo1xeWii/CRnG5AC14zdCg='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-1iAksc6/AN8cevajC+i4vKx7sLWi6ttOd476PyBM7Jc='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -645,7 +645,15 @@
       } catch {
         return false;
       }
-      return JSON.stringify(args) === JSON.stringify(expected);
+      const normalize = value => {
+        if (typeof value === 'string') return value.trim();
+        if (Array.isArray(value)) return value.map(normalize);
+        if (value && typeof value === 'object') {
+          return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalize(item)]));
+        }
+        return value;
+      };
+      return JSON.stringify(normalize(args)) === JSON.stringify(normalize(expected));
     }
     function examplePrompt(action) {
       const edit = view === 'references' ? 'Paste your own DOIs' : 'Enter your own data';

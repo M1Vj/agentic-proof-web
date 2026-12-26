@@ -639,10 +639,10 @@ test("references review avoids noisy per-keystroke live count, guards sample exp
   expect(app.byId.get("ref-review").hidden).toBe(true);
   expect(app.byId.get("ref-review-list").children).toHaveLength(0);
   expect(app.byId.get("ref-sample-banner").hidden).toBe(true);
-  expect(app.byId.get("ticket-sample").hidden).toBe(true);
-  expect(app.byId.get("input-heading").textContent).toBe("Your Apify input");
-  expect(app.byId.get("copy-label").textContent).toBe("Copy JSON");
-  expect(app.byId.get("save-label").textContent).toBe("Save file");
+  expect(app.byId.get("ticket-sample").hidden).toBe(false);
+  expect(app.byId.get("input-heading").textContent).toBe("Example Apify input");
+  expect(app.byId.get("copy-label").textContent).toBe("Copy example JSON");
+  expect(app.byId.get("save-label").textContent).toBe("Save example file");
   expect(app.byId.get("field-notice").textContent).toBe("");
   expect(app.byId.get("message").textContent).toBe("");
   // ProofGate defaults remain examples after the task switch.
@@ -797,7 +797,7 @@ test("a late clipboard result cannot override a save or a newer sample confirmat
       app.setClipboard(() => new Promise((resolve, reject) => {
         finish = denied ? () => reject(new Error("Denied")) : resolve;
       }));
-      if (hash === "#references") el(first).click();
+      if (hash === "#references" || hash === "#citepulse") el(first).click();
       el(first).click();
       el(next).click();
       const status = () => [el("message").textContent, el("args-message").textContent];
