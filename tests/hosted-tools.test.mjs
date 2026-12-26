@@ -1058,11 +1058,38 @@ test("single DOI and ProofGate defaults are examples, while semantic edits remai
     if (hash === "citepulse") {
       app.setField("input-doi", "  " + tasks.citepulse.fields[0].example + "  ");
     } else {
-      app.setField("input-source", tasks.proofgate.fields[0].example + " ");
+      app.setField("input-quote", tasks.proofgate.fields[1].example + " ");
+      expect(app.byId.get("input-heading").textContent).toBe("Your Apify input");
+      expect(JSON.parse(app.byId.get("json").textContent).arguments.claims[0].verbatim_quote.endsWith(" ")).toBe(true);
     }
-    expect(app.byId.get("input-heading").textContent).toBe("Example Apify input");
+    if (hash === "citepulse") expect(app.byId.get("input-heading").textContent).toBe("Example Apify input");
     app.setField(hash === "citepulse" ? "input-title" : "input-quote", "edited");
     expect(app.byId.get("input-heading").textContent).toBe("Your Apify input");
     expect(app.byId.get("ticket-sample").hidden).toBe(true);
   }
+});
+
+
+test("full JSON and arguments clipboard writes serialize in call order", async () => {
+  const app = bootBuilder("#citepulse");
+  app.setField("input-title", "Edited title");
+  const full = app.byId.get("json").textContent;
+  const args = app.byId.get("args-json").textContent;
+  const starts = [];
+  const finish = [];
+  app.setClipboard(text => new Promise(resolve => {
+    starts.push(text);
+    finish.push(resolve);
+  }));
+  app.byId.get("copy").click();
+  app.byId.get("copy-args").click();
+  await Promise.resolve();
+  expect(starts).toEqual([full]);
+  finish[0]();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(starts).toEqual([full, args]);
+  finish[1]();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(app.byId.get("args-message").textContent).toContain("Copied arguments only");
+  expect(app.byId.get("message").textContent).toBe("");
 });

@@ -54,11 +54,11 @@ for(const width of [1120,800,375,360]){
   await page.click('#reset');
   assert.equal(await page.locator('#free-route').isVisible(),key==='proofgate');
   assert.equal(await page.locator('#ref-review').isVisible(),false);
-  const example=['citepulse','proofgate','edgarpulse','pkgguard','stacklens'].includes(key);
+  let example=['citepulse','proofgate','edgarpulse','pkgguard','stacklens'].includes(key);
   assert.equal(await page.locator('#ticket-sample').isVisible(),example);
   assert.equal(await page.textContent('#input-heading'),example?'Example Apify input':'Your Apify input');
   if(key==='proofgate'){
-   await page.fill('#input-source','🌿 Open');await page.fill('#input-quote','Open');
+   await page.fill('#input-source','🌿 Open');await page.fill('#input-quote','Open'); example=false;
    assert.match(await page.locator('#hint').getByRole('status').textContent(),/Free local check.*offset 3 /);
    assert.equal(await page.locator('#free-route a').getAttribute('href'),'../#free-checks');
   }

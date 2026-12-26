@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-1iAksc6/AN8cevajC+i4vKx7sLWi6ttOd476PyBM7Jc='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-ZNN6SvlUaU4ykGaQQkB/OWXvXFjhDYFcsP9VquUE++M='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -603,6 +603,7 @@
     let argsPayload = '';
     let copySeq = 0;
     let armedSampleAction = '';
+    let clipboardTail = Promise.resolve();
     let sampleActive = false;
     let lastRefNotice = '';
     function activeConfig() {
@@ -645,15 +646,7 @@
       } catch {
         return false;
       }
-      const normalize = value => {
-        if (typeof value === 'string') return value.trim();
-        if (Array.isArray(value)) return value.map(normalize);
-        if (value && typeof value === 'object') {
-          return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalize(item)]));
-        }
-        return value;
-      };
-      return JSON.stringify(normalize(args)) === JSON.stringify(normalize(expected));
+      return JSON.stringify(args) === JSON.stringify(expected);
     }
     function examplePrompt(action) {
       const edit = view === 'references' ? 'Paste your own DOIs' : 'Enter your own data';
@@ -922,6 +915,12 @@
       show(view);
       $('message').textContent = 'Example loaded.';
     });
+    function writeClipboard(text) {
+      const write = clipboardTail.then(() => navigator.clipboard.writeText(text));
+      clipboardTail = write.catch(() => {});
+      return write;
+    }
+
     $('copy').addEventListener('click', async () => {
       if (!payload) return;
       const seq = ++copySeq;
@@ -936,7 +935,7 @@
       const requested = payload;
       const requestedView = view;
       try {
-        await navigator.clipboard.writeText(requested);
+        await writeClipboard(requested);
         if (seq === copySeq && requested === payload && requestedView === view) {
           $('message').textContent = wasSample
             ? 'Copied example JSON. In ' + tasks[current].name + ' on Apify, switch Input to JSON and replace the whole input only if you want to test the sample.'
@@ -988,7 +987,7 @@
       const task = activeConfig();
       const formMeta = actor.apifyForm;
       try {
-        await navigator.clipboard.writeText(requested);
+        await writeClipboard(requested);
         if (seq === copySeq && requested === argsPayload && requestedView === view) {
           $('args-message').textContent = wasSample
             ? 'Copied example arguments. To test the sample in ' + actor.name + ' Form view, set ' + formMeta.toolField + ' to ' + task.tool + ' and replace everything in ' + formMeta.argsField + ' with the copied JSON.'
