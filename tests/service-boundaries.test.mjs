@@ -55,7 +55,13 @@ test("identical receipt IDs in separate ledgers do not establish provenance", as
   const remote = await bridge.showSample("claims-fixed");
   assert.equal(local.receipt_id, "r1");
   assert.equal(remote.receipt_id, "r1");
-  assert.equal(page.getReceipt("r1").status, "fail");
-  assert.equal(bridge.getReceipt("r1").status, "pass");
-  assert.notEqual(page.getReceipt("r1").hash_verified, undefined);
+  assert.equal(page.getReceipt("r1").ok, false);
+  const localRef = page.getState().receipts_on_page[0].selection_ref;
+  const remoteRef = bridge.getState().receipts_on_page[0].selection_ref;
+  assert.equal(page.getReceipt(localRef).status, "fail");
+  assert.equal(bridge.getReceipt(remoteRef).status, "pass");
+  assert.equal(page.getReceipt(remoteRef).ok, false);
+  assert.notEqual(page.getReceipt(localRef).hash_verified, undefined);
+  assert.ok(Array.isArray(local.not_tested) && local.not_tested.length > 0);
+  assert.ok(local.not_tested.every((item) => typeof item.item === "string" && typeof item.reason === "string"));
 });

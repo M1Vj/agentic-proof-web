@@ -48,7 +48,7 @@ describe("workbench: a live check", () => {
     expect(result.status).toBe("fail");
     expect(result.hash_verified).toBe(true);
     expect(result.input_bound).toBe(true);
-    expect(page.getReceipt(result.receipt_id).input_bound).toBe(true);
+    expect(page.getReceipt(result.selection_ref).input_bound).toBe(true);
     expect(page.getState().receipts_on_page[0].input_bound).toBe(true);
     expect(result.receipt_sha256).toBe((await readFixture("claims-draft")).receipt.receipt_sha256);
     expect(mock.requests.at(-1).params).toEqual({ name: "verify_claim_grounding", arguments: DRAFT });
@@ -392,7 +392,8 @@ describe("workbench: samples, pasted receipts and state", () => {
     expect(page.ledger[0].id).toBe("r32");
     expect(seen).toHaveLength(32);
     expect(page.getReceipt("r1").ok).toBe(false);
-    expect(page.getReceipt("r32").ok).toBe(true);
+    const newest = page.getState().receipts_on_page.find((item) => item.receipt_id === "r32");
+    expect(page.getReceipt(newest.selection_ref).ok).toBe(true);
     expect(page.removeReceipt("r32").ok).toBe(true);
     expect(page.removeReceipt("r32").ok).toBe(false);
     stop();

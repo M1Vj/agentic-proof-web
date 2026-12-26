@@ -9,6 +9,8 @@ const MAX_FINDINGS_IN_RESULT = 25;
 const HOSTNAME = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const DNS_NAME = /^(?=.{4,253}$)(_?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const SELECTOR = /^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$/i;
+let WORKBENCH_SEQUENCE = 0;
+
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 
 const refuse = (reason, field = "") => ({ ok: false, reason, ...(field ? { field } : {}) });
@@ -54,6 +56,7 @@ export class Workbench {
     this.version = 0;
     this.listeners = new Set();
     this.offered = null;
+    this.contextId = `page-${++WORKBENCH_SEQUENCE}`;
   }
 
   subscribe(listener) {
@@ -73,6 +76,7 @@ export class Workbench {
   static brief(entry) {
     return {
       receipt_id: entry.id,
+      selection_ref: entry.selection_ref,
       tool: entry.receipt.tool,
       status: entry.receipt.status,
       origin: entry.origin,
@@ -90,6 +94,7 @@ export class Workbench {
     return {
       ok: true,
       receipt_id: entry.id,
+      selection_ref: entry.selection_ref,
       origin: entry.origin,
       hash_verified: entry.verification.valid,
       input_bound: entry.input_bound,
@@ -122,14 +127,15 @@ export class Workbench {
     };
   }
 
-  getReceipt(id) {
-    const entry = this.entry(id);
-    if (!entry) return refuse(`No receipt ${JSON.stringify(id)} is on the page. Read the page state for the current receipt IDs.`, "receipt_id");
+  getReceipt(selectionRef) {
+    const entry = this.ledger.find((item) => item.selection_ref === selectionRef);
+    if (!entry) return refuse("That receipt selection is not from this page context. Read the page state and choose a current selection_ref.", "selection_ref");
     return Workbench.result(entry);
   }
 
   add(receipt, verification, { origin, label, args = null, input_bound = false }) {
-    const entry = { id: `r${++this.sequence}`, origin, label, receipt, verification, args, input_bound, addedAt: this.now().toISOString() };
+    const id = `r${++this.sequence}`;
+    const entry = { id, selection_ref: `${this.contextId}:${id}`, origin, label, receipt, verification, args, input_bound, addedAt: this.now().toISOString() };
     this.ledger.unshift(entry);
     if (this.ledger.length > MAX_LEDGER) this.ledger.length = MAX_LEDGER;
     this.changed(entry.id);

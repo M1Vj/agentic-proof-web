@@ -75,7 +75,11 @@ describe("site actions as agent tools", () => {
   });
 
   test("no action is irreversible, and each has a closed input schema", async () => {
-    for (const action of (await registry()).catalog(SCOPE)) {
+    const actions = await registry();
+    const receipt = actions.catalog(SCOPE).find((action) => action.name === "get_receipt");
+    expect(receipt.inputSchema.required).toEqual(["selection_ref"]);
+    expect(receipt.inputSchema.properties.receipt_id).toBeUndefined();
+    for (const action of actions.catalog(SCOPE)) {
       expect(["read", "write"]).toContain(action.effect);
       expect(action.inputSchema.type).toBe("object");
       expect(action.inputSchema.additionalProperties).toBe(false);
@@ -195,9 +199,10 @@ describe("site actions as agent tools", () => {
   test("a sample receipt and a receipt lookup work as tools without contacting anyone", async () => {
     const loaded = await load();
     const mock = wirePage();
+    const selectionRef = `${App.page.contextId}:r1`;
     const model = new ScriptedModel([
       { tool: "website_show_sample_receipt", arguments: { sample_id: "web-release" } },
-      { tool: "website_get_receipt", arguments: { receipt_id: "r1" } },
+      { tool: "website_get_receipt", arguments: { selection_ref: selectionRef } },
       { text: "That sample did not test robots.txt." },
     ]);
     const ctx = context(loaded, await registry(), model);
@@ -207,6 +212,8 @@ describe("site actions as agent tools", () => {
     expect(reopened.status).toBe("succeeded");
     expect(reopened.result.receipt_id).toBe("r1");
     expect(reopened.result.not_tested).toBeArray();
+    expect(reopened.result.not_tested.length).toBeGreaterThan(0);
+    expect(reopened.result.not_tested.every((item) => item.item && item.reason)).toBe(true);
     expect(mock.requests).toHaveLength(0);
   });
 });
@@ -261,7 +268,7 @@ describe("actions shared with other sites through the bridge", () => {
     const actions = new ActionRegistry();
     await registerBridgeActions({ register: actions.register.bind(actions, SCOPE) });
     const model = new ScriptedModel([
-      { tool: "website_get_receipt", arguments: { receipt_id: "r1" } },
+      { tool: "website_get_receipt", arguments: { selection_ref: "remote-1:r1" } },
       { tool: "website_show_sample_receipt", arguments: { sample_id: "web-release" } },
       { text: "Open the VeriWeb page for samples." },
     ]);

@@ -39,16 +39,16 @@ class SiteActions {
     actions.register({
       name: "get_receipt",
       effect: "read",
-      description: "Read one receipt that is on this page: its status, findings with remediation, baseline diff, every item that was not tested, and whether its SHA-256 hash was verified in this browser. Changes nothing. Take receipt_id only from this page's website_get_workbench_state or from a check that ran in this same page context. A pasted or bridge ID is unconfirmed and cannot select a page receipt.",
+      description: "Read one receipt that is on this page: its status, findings with remediation, baseline diff, every item that was not tested, and whether its SHA-256 hash was verified in this browser. Changes nothing. Take selection_ref only from this page's website_get_workbench_state or from a check that ran in this same page context. A pasted or bridge ID is unconfirmed and cannot select a page receipt.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
-        required: ["receipt_id"],
+        required: ["selection_ref"],
         properties: {
-          receipt_id: { type: "string", minLength: 2, maxLength: 12, description: "A receipt ID on the page, such as r3." },
+          selection_ref: { type: "string", minLength: 4, maxLength: 64, description: "A page-minted selection_ref from website_get_workbench_state, such as page-1:r3." },
         },
       },
-      execute: (args) => App.page.getReceipt(args.receipt_id),
+      execute: (args) => App.page.getReceipt(args.selection_ref),
     });
   }
 }
