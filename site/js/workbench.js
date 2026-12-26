@@ -9,6 +9,16 @@ const MAX_FINDINGS_IN_RESULT = 25;
 const HOSTNAME = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const DNS_NAME = /^(?=.{4,253}$)(_?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const SELECTOR = /^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$/i;
+let WORKBENCH_SEQUENCE = 0;
+const WORKBENCH_NAMESPACE = (() => {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return `realm-${crypto.randomUUID()}`;
+  } catch {
+    // Fall through to a local entropy source in older or restricted realms.
+  }
+  return `realm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+})();
+
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 
 const refuse = (reason, field = "") => ({ ok: false, reason, ...(field ? { field } : {}) });
@@ -54,6 +64,7 @@ export class Workbench {
     this.version = 0;
     this.listeners = new Set();
     this.offered = null;
+    this.contextId = `${WORKBENCH_NAMESPACE}:page-${++WORKBENCH_SEQUENCE}`;
   }
 
   subscribe(listener) {
@@ -73,6 +84,7 @@ export class Workbench {
   static brief(entry) {
     return {
       receipt_id: entry.id,
+      selection_ref: entry.selection_ref,
       tool: entry.receipt.tool,
       status: entry.receipt.status,
       origin: entry.origin,
@@ -90,6 +102,7 @@ export class Workbench {
     return {
       ok: true,
       receipt_id: entry.id,
+      selection_ref: entry.selection_ref,
       origin: entry.origin,
       hash_verified: entry.verification.valid,
       input_bound: entry.input_bound,
@@ -122,14 +135,15 @@ export class Workbench {
     };
   }
 
-  getReceipt(id) {
-    const entry = this.entry(id);
-    if (!entry) return refuse(`No receipt ${JSON.stringify(id)} is on the page. Read the page state for the current receipt IDs.`, "receipt_id");
+  getReceipt(selectionRef) {
+    const entry = this.ledger.find((item) => item.selection_ref === selectionRef);
+    if (!entry) return refuse("That receipt selection is not from this page context. Read the page state and choose a current selection_ref.", "selection_ref");
     return Workbench.result(entry);
   }
 
   add(receipt, verification, { origin, label, args = null, input_bound = false }) {
-    const entry = { id: `r${++this.sequence}`, origin, label, receipt, verification, args, input_bound, addedAt: this.now().toISOString() };
+    const id = `r${++this.sequence}`;
+    const entry = { id, selection_ref: `${this.contextId}:${id}`, origin, label, receipt, verification, args, input_bound, addedAt: this.now().toISOString() };
     this.ledger.unshift(entry);
     if (this.ledger.length > MAX_LEDGER) this.ledger.length = MAX_LEDGER;
     this.changed(entry.id);
@@ -149,11 +163,11 @@ export class Workbench {
     return { ok: true };
   }
 
-  baselineIds(id, tool) {
-    if (id === undefined || id === null || id === "") return { ids: null };
-    const entry = this.entry(id);
-    if (!entry) return { error: refuse(`No receipt ${JSON.stringify(id)} is on the page to compare with.`, "baseline_receipt_id") };
-    if (entry.receipt.tool !== tool) return { error: refuse(`Receipt ${id} is a ${entry.receipt.tool} receipt, so it cannot be the baseline for ${tool}.`, "baseline_receipt_id") };
+  baselineIds(selectionRef, tool) {
+    if (selectionRef === undefined || selectionRef === null || selectionRef === "") return { ids: null };
+    const entry = this.ledger.find((item) => item.selection_ref === selectionRef);
+    if (!entry) return { error: refuse(`No receipt selection ${JSON.stringify(selectionRef)} is on this page to compare with.`, "baseline_receipt_id") };
+    if (entry.receipt.tool !== tool) return { error: refuse(`Receipt ${entry.id} is a ${entry.receipt.tool} receipt, so it cannot be the baseline for ${tool}.`, "baseline_receipt_id") };
     return { ids: entry.receipt.findings.map((finding) => finding.id) };
   }
 

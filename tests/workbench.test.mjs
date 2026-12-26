@@ -48,7 +48,7 @@ describe("workbench: a live check", () => {
     expect(result.status).toBe("fail");
     expect(result.hash_verified).toBe(true);
     expect(result.input_bound).toBe(true);
-    expect(page.getReceipt(result.receipt_id).input_bound).toBe(true);
+    expect(page.getReceipt(result.selection_ref).input_bound).toBe(true);
     expect(page.getState().receipts_on_page[0].input_bound).toBe(true);
     expect(result.receipt_sha256).toBe((await readFixture("claims-draft")).receipt.receipt_sha256);
     expect(mock.requests.at(-1).params).toEqual({ name: "verify_claim_grounding", arguments: DRAFT });
@@ -97,7 +97,7 @@ describe("workbench: a live check", () => {
       sources: fixed.sources,
       claims: fixed.claims.map(({ source_id, verbatim_quote }) => ({ source_id, verbatim_quote })),
       timestamp_utc: fixed.timestamp_utc,
-      baseline_receipt_id: first.receipt_id,
+      baseline_receipt_id: first.selection_ref,
     });
     expect(mock.requests.at(-1).params.arguments).toEqual(fixed);
     expect(second.diff_vs_baseline).toEqual({ new: [], open: [], resolved: ["FABRICATED_QUOTE:claim-3"] });
@@ -108,9 +108,21 @@ describe("workbench: a live check", () => {
     const { page, mock } = bench();
     const email = await page.verifyEmailAuthSnapshot(emailInput());
     const before = mock.requests.length;
-    expect((await page.verifyClaimGrounding(claimInput({ baseline_receipt_id: email.receipt_id }))).field).toBe("baseline_receipt_id");
+    expect((await page.verifyClaimGrounding(claimInput({ baseline_receipt_id: email.selection_ref }))).field).toBe("baseline_receipt_id");
     expect((await page.verifyClaimGrounding(claimInput({ baseline_receipt_id: "r99" }))).field).toBe("baseline_receipt_id");
     expect(mock.requests.length).toBe(before);
+  });
+
+  test("a baseline selection from another workbench is refused even when both ledgers start at r1", async () => {
+    const { page } = bench();
+    const other = bench().page;
+    const local = await page.showSample("claims-draft");
+    const remote = await other.showSample("claims-draft");
+    expect(local.receipt_id).toBe("r1");
+    expect(remote.receipt_id).toBe("r1");
+    expect(local.selection_ref).not.toBe(remote.selection_ref);
+    const result = await page.verifyClaimGrounding(claimInput({ baseline_receipt_id: remote.selection_ref }));
+    expect(result.field).toBe("baseline_receipt_id");
   });
 });
 
@@ -392,7 +404,8 @@ describe("workbench: samples, pasted receipts and state", () => {
     expect(page.ledger[0].id).toBe("r32");
     expect(seen).toHaveLength(32);
     expect(page.getReceipt("r1").ok).toBe(false);
-    expect(page.getReceipt("r32").ok).toBe(true);
+    const newest = page.getState().receipts_on_page.find((item) => item.receipt_id === "r32");
+    expect(page.getReceipt(newest.selection_ref).ok).toBe(true);
     expect(page.removeReceipt("r32").ok).toBe(true);
     expect(page.removeReceipt("r32").ok).toBe(false);
     stop();

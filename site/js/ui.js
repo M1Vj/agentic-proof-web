@@ -340,14 +340,14 @@ export class PageUi {
       const options = [el("option", { value: "", text: "No comparison" })];
       const matches = this.page.ledger.filter((entry) => entry.receipt.tool === tool);
       for (const entry of matches) {
-        options.push(el("option", { value: entry.id, text: `${entry.id} · ${entry.receipt.status} · ${entry.label}` }));
+        options.push(el("option", { value: entry.selection_ref, text: `${entry.id} · ${entry.receipt.status} · ${entry.label}` }));
       }
       let preferred = before;
       if (selectId === "claim-baseline" && this.exampleBaseline) {
         const wanted = JSON.stringify(this.exampleBaseline.ids);
         const onPage = matches.find((entry) => JSON.stringify(entry.receipt.findings.map((finding) => finding.id)) === wanted);
         if (onPage) {
-          preferred = onPage.id;
+          preferred = onPage.selection_ref;
         } else {
           options.push(el("option", { value: "example:baseline", text: `Example · ${this.exampleBaseline.title}` }));
           preferred = "example:baseline";
@@ -478,7 +478,7 @@ export class PageUi {
     this.selectTab(claims ? "tab-claims" : "tab-email");
     this.renderBaselines();
     const select = $(claims ? "claim-baseline" : "email-baseline");
-    select.value = entry.id;
+    select.value = entry.selection_ref;
     select.focus();
   }
 
