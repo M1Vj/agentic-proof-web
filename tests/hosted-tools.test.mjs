@@ -305,6 +305,12 @@ function bootBuilder(initialHash = "") {
   ]) {
     makeEl("div", id);
   }
+  const hint = page.match(/<p id="hint"[^>]*>(.*?)<\/p>/)[1];
+  for (const [, attrs] of hint.matchAll(/<span ([^>]*)><\/span>/g)) {
+    const child = makeEl("span", attrs.match(/id="([^"]+)"/)[1]);
+    for (const [, name, value] of attrs.matchAll(/([\w-]+)="([^"]*)"/g)) child.setAttribute(name, value);
+    byId.get("hint").append(child);
+  }
   byId.get("input-heading").textContent = "Your Apify input";
   byId.get("copy-label").textContent = "Copy JSON";
   byId.get("save-label").textContent = "Save file";
@@ -404,7 +410,7 @@ test("builder preserves #citepulse default, supports #references direct link, in
   expect(defaultApp.byId.get("event").textContent).toContain("reference-list-audit");
   expect(defaultApp.byId.get("hosted-instructions").textContent).toContain("free");
   expect(defaultApp.byId.get("hosted-instructions").textContent).toContain("$0.020 for up to 25 references");
-  expect(defaultApp.byId.get("hint").textContent).toContain("Crossref, OpenAlex and DataCite");
+  expect(defaultApp.readText(defaultApp.byId.get("hint"))).toContain("Crossref, OpenAlex and DataCite");
 
   // Prefilled sample requires a deliberate second click before saving, using a distinct filename.
   defaultApp.byId.get("save").click();
@@ -759,17 +765,19 @@ test("every task maps exact Apify Form labels/tools, guides JSON mode, and round
     expect(JSON.stringify({ tool: app.byId.get("form-tool").textContent, arguments: argsParsed }, null, 2)).toBe(fullText);
     expect(fullParsed).toEqual({ tool, arguments: argsParsed });
 
-    // For non-sample views, single-click copy-args copies only inner arguments and confirms clearly.
-    if (hash !== "references") {
+    // Example exports require a second click on the same action.
+    if (hash !== "citepulse" && hash !== "proofgate") {
       app.byId.get("copy-args").click();
-      await Promise.resolve();
-      expect(copied).toEqual([argsText]);
-      const msg = app.byId.get("args-message").textContent;
-      expect(msg).toContain(actorName);
-      expect(msg).toContain(toolField);
-      expect(msg).toContain(tool);
-      expect(msg).toContain(argsField);
+      expect(copied).toEqual([]);
     }
+    app.byId.get("copy-args").click();
+    await Promise.resolve();
+    expect(copied).toEqual([argsText]);
+    const msg = app.byId.get("args-message").textContent;
+    expect(msg).toContain(actorName);
+    expect(msg).toContain(toolField);
+    expect(msg).toContain(tool);
+    expect(msg).toContain(argsField);
   }
 });
 
@@ -905,3 +913,130 @@ test("form route copy-args respects reference sample guard across action switche
   await Promise.resolve();
   expect(app.byId.get("args-message").textContent).toBe("");
 });
+
+test("ProofGate reports only changed results and keeps focus and validation separate", () => {
+  const app = bootBuilder("#proofgate");
+  const status = app.byId.get("quote-status");
+  expect(status?.getAttribute("role")).toBe("status");
+  expect(status.getAttribute("aria-atomic")).toBe("true");
+  expect(status.getAttribute("aria-live") ?? "polite").toBe("polite");
+  const quote = app.byId.get("input-quote");
+  app.setField("input-source", "He said hello.");
+  app.setField("input-quote", "hello");
+  quote.focus();
+  const writes = [];
+  let result = status.textContent;
+  Object.defineProperty(status, "textContent", {
+    get: () => result,
+    set(value) { writes.push(value); result = value; },
+  });
+  const match = "Free local check — Exact match at offset 8 (zero-based UTF-16).";
+  const miss = "Free local check — No exact match in this excerpt.";
+  const help = "Only paste text into Apify if you can share it.";
+  for (const text of ["world", "hello", "world"]) app.setField("input-quote", text);
+  app.setField("input-source", "He said hello. Again.");
+  expect(writes).toEqual([miss, match, miss]);
+  expect(app.readText(app.byId.get("hint"))).toBe(miss + " " + help);
+  expect(JSON.parse(app.byId.get("json").textContent).arguments.claims[0].verbatim_quote).toBe("world");
+  app.setField("input-quote", "");
+  app.setField("input-quote", "");
+  expect(app.readText(app.byId.get("hint"))).toBe(help);
+  expect(app.getActiveElement()).toBe(quote);
+  expect(quote.getAttribute("aria-invalid")).toBe("true");
+  app.blurField("input-quote");
+  expect(app.byId.get("field-notice").textContent).toContain("Exact quote");
+  app.setField("input-quote", "hello");
+  app.location.hash = "#references";
+  app.location.hash = "#proofgate";
+  expect(app.byId.get("quote-status")).toBe(status);
+  expect(writes).toEqual([miss, match, miss, "", match, "", match]);
+});
+
+test("resolver suffixes survive DOI list review, mode changes and export", () => {
+  const link = "https://doi.org/10.99999/";
+  const input = ["demo", "demo%2E,", "demo%3B.", "demo%2C", "DEMO"]
+    .map((suffix, i) => link + suffix + "\tTitle " + i).join("\n");
+  const references = ["demo", "demo.", "demo;", "demo,", "demo"]
+    .map((suffix, i) => ({ doi: "10.99999/" + suffix, title: "Title " + i }));
+  const parsed = parseReferenceList(input);
+  expect(parsed.duplicates.map(({ doi, lines }) => ({ doi, lines }))).toEqual([
+    { doi: "10.99999/demo", lines: [1, 5] },
+  ]);
+  const app = bootBuilder("#references");
+  app.setField("input-references", input);
+  app.byId.get("mode-single").click();
+  app.setField("input-title", "");
+  app.setField("input-doi", link + "demo%3B");
+  expect(JSON.parse(app.byId.get("json").textContent)).toEqual({
+    tool: "verify_doi_and_citation", arguments: { doi: "10.99999/demo;" },
+  });
+  app.byId.get("mode-references").click();
+  expect(app.byId.get("ref-count").textContent).toContain("4 distinct · 1 repeated row");
+  const request = { tool: "check_reference_list", arguments: { references } };
+  expect(JSON.parse(app.byId.get("json").textContent)).toEqual(request);
+  let copied;
+  app.setClipboard(async text => { copied = text; });
+  app.byId.get("copy").click();
+  expect(JSON.parse(copied)).toEqual(request);
+});
+
+test("DOI links decode once and retain both dot-segment checks", () => {
+  const link = "http://dx.doi.org/10.99999/";
+  for (const [suffix, expected] of [
+    ["demo%2E", "demo."], ["demo%3B", "demo;"], ["demo%252E", "demo%2e"],
+    ["demo%2Fpart;,", "demo/part"], ["demo.,;", "demo"],
+  ]) {
+    expect(build("citepulse", { doi: link + suffix }).doi).toBe("10.99999/" + expected);
+  }
+  for (const suffix of ["demo%2", "demo%00", "demo?x", "demo#x", "demo/..", "demo%2F%2E.", "demo/%2E,", "%2E%2E/part"]) {
+    expect(() => build("citepulse", { doi: link + suffix })).toThrow("doi");
+    expect(parseReferenceList(link + suffix).issues).toHaveLength(1);
+  }
+});
+
+for (const [name, field, edit, args] of [
+  ["edgarpulse", "count", "5", { ticker_or_cik: "AAPL", form_types: ["10-K"], limit: 5 }],
+  ["pkgguard", "version", "1.2.3", { ecosystem: "npm", name: "zod", version: "1.2.3", include_scorecard: false }],
+  ["stacklens", "html", "<h1>Draft</h1>", { fixture: { url: "https://example.invalid/draft", html: "<h1>Draft</h1>" } }],
+]) {
+  test(name + " distinguishes example exports from a single edited field", () => {
+    const app = bootBuilder("#" + name);
+    const get = id => app.byId.get(id);
+    const copied = [];
+    app.setClipboard(async text => { copied.push(JSON.parse(text)); });
+    const example = JSON.parse(get("json").textContent);
+    expect(get("input-heading").textContent).toBe("Example Apify input");
+    expect(get("ticket-sample").hidden).toBe(false);
+    expect(get("ticket-sample").textContent).not.toMatch(/DOI|CitePulse/);
+    for (const action of ["copy", "save", "copy-args"]) {
+      get(action).click();
+      const notice = get(action === "copy-args" ? "args-message" : "message").textContent;
+      expect(notice).toContain("again");
+      expect(notice).not.toMatch(/DOI|CitePulse/);
+    }
+    expect(copied).toEqual([]);
+    expect(app.downloads).toHaveLength(0);
+    get("copy-args").click();
+    expect(copied).toEqual([example.arguments]);
+    app.setField("input-" + field, edit);
+    expect(get("ticket-sample").hidden).toBe(true);
+    expect(get("input-heading").textContent).toBe("Your Apify input");
+    get("copy").click();
+    expect(copied[1]).toEqual({ tool: tasks[name].tool, arguments: args });
+    app.location.hash = "#references";
+    expect(get("ticket-sample").textContent).toContain("your own list");
+    app.location.hash = "#" + name;
+    expect(get("input-heading").textContent).toBe("Your Apify input");
+    app.setField("input-" + field, "");
+    for (const action of ["copy", "save", "copy-args"]) expect(get(action).disabled).toBe(true);
+    get("reset").click();
+    expect(get("input-heading").textContent).toBe("Example Apify input");
+    expect(JSON.parse(get("json").textContent)).toEqual(example);
+    get("save").click();
+    get("reset").click();
+    get("save").click();
+    expect(app.downloads).toHaveLength(0);
+    get("save").click();
+    expect(app.downloads[0].filename).toBe(name + "-input.json");
+  });
+}

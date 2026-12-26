@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-fuuddzEeRs9MbpJNqpVHAbFUSTPjMsOkSVHSqmVLhqc='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-/yXbUIWPV/sx3uKSIcCBidBK8tyzhozbDDcY/LKwxCw='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -261,7 +261,7 @@
             <p id="ref-scope-note" class="review-scope"></p>
           </section>
           <div class="sr-only" id="field-notice" role="status"></div>
-          <p id="hint" class="hint"></p>
+          <p id="hint" class="hint"><span id="quote-status" role="status" aria-atomic="true"></span><span id="hint-help"></span></p>
           <details class="sample">
             <summary>How to read an illustrative result</summary>
             <pre id="sample"></pre>
@@ -470,6 +470,8 @@
     function normalizeDoi(value) {
       if (typeof value !== 'string' || !value.trim() || value.length > 542 || /[\p{Cc}\p{Cs}]/u.test(value)) return null;
       let id = value.trim();
+      // Only literal trailing punctuation can be prose. Keep escaped suffixes after decoding.
+      const trailing = id.match(/[.,;]+$/)?.[0];
       if (/^https?:\/\/(?:dx\.)?doi\.org\//i.test(id)) {
         try {
           const path = id.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '');
@@ -480,7 +482,8 @@
         id = id.replace(/^doi:\s*/i, '');
       }
       if (id.split('/').some(part => part === '.' || part === '..')) return null;
-      id = id.toLowerCase().replace(/[.,;]+$/, '');
+      if (trailing) id = id.slice(0, -trailing.length);
+      id = id.toLowerCase();
       return id.length <= 512 && /^10\.\d{4,}(?:\.\d+)*\/[^\s\p{Cc}\p{Cs}\\]+$/u.test(id) &&
         !id.split('/').some(part => part === '.' || part === '..') ? id : null;
     }
@@ -628,8 +631,14 @@
         );
       }
     }
-    function isReferenceSample(text) {
-      return view === 'references' && String(text ?? '').trim() === tasks.citepulse.modes.references.fields[0].example.trim();
+    function isExample(task, values) {
+      if (view === 'references') return values.references.trim() === task.fields[0].example.trim();
+      return ['edgarpulse', 'pkgguard', 'stacklens'].includes(view) &&
+        task.fields.every(field => values[field.key] === field.example);
+    }
+    function examplePrompt(action) {
+      const edit = view === 'references' ? 'Paste your own DOIs' : 'Enter your own data';
+      return 'Built-in example is loaded. ' + edit + ' first, or click ' + action + '.';
     }
     function addReviewItem(list, label, detail, tone) {
       const li = document.createElement('li');
@@ -668,7 +677,7 @@
       drafts.set(view, values);
       copySeq++;
       armedSampleAction = '';
-      sampleActive = isReferenceSample(values.references);
+      sampleActive = isExample(task, values);
       const parsed = view === 'references' ? parseReferenceList(values.references) : undefined;
       const args = task.build(values, error, parsed);
       for (const [key, input] of controls) {
@@ -679,9 +688,10 @@
       }
       $('input-heading').textContent = sampleActive ? 'Example Apify input' : 'Your Apify input';
       $('ticket-sample').hidden = !sampleActive;
-      $('ticket-sample').textContent = sampleActive
+      const exampleNote = view === 'references'
         ? 'Example data. Replace it with your own list before running CitePulse.'
-        : '';
+        : 'Example data. Replace it with your own input before running on Apify.';
+      $('ticket-sample').textContent = sampleActive ? exampleNote : '';
       $('copy-label').textContent = sampleActive ? 'Copy example JSON' : 'Copy JSON';
       $('save-label').textContent = sampleActive ? 'Save example file' : 'Save file';
       $('copy-args-label').textContent = sampleActive ? 'Copy example arguments' : 'Copy arguments JSON';
@@ -762,13 +772,16 @@
       } else {
         clearReferenceReview();
       }
-      let hint = task.hint;
+      let quoteStatus = '';
       if (current === 'proofgate' && !errors.size) {
         const position = values.source.indexOf(values.quote);
         const result = position < 0 ? 'No exact match in this excerpt.' : 'Exact match at offset ' + position + ' (zero-based UTF-16).';
-        hint = 'Free local check — ' + result + ' ' + task.hint;
+        quoteStatus = 'Free local check — ' + result;
       }
-      if ($('hint').textContent !== hint) $('hint').textContent = hint;
+      const status = $('quote-status');
+      if (status.textContent !== quoteStatus) status.textContent = quoteStatus;
+      const help = (quoteStatus ? ' ' : '') + task.hint;
+      if ($('hint-help').textContent !== help) $('hint-help').textContent = help;
       payload = errors.size ? '' : JSON.stringify({tool: task.tool, arguments: args}, null, 2);
       argsPayload = errors.size ? '' : JSON.stringify(args, null, 2);
       $('json').textContent = payload || 'Correct the fields with errors to preview your input.';
@@ -897,7 +910,7 @@
       const wasSample = sampleActive;
       if (wasSample && armedSampleAction !== 'copy') {
         armedSampleAction = 'copy';
-        $('message').textContent = 'Built-in example is loaded. Paste your own DOIs first, or click Copy example JSON again to copy the example.';
+        $('message').textContent = examplePrompt('Copy example JSON again to copy the example');
         return;
       }
       armedSampleAction = '';
@@ -924,7 +937,7 @@
       const wasSample = sampleActive;
       if (wasSample && armedSampleAction !== 'save') {
         armedSampleAction = 'save';
-        $('message').textContent = 'Built-in example is loaded. Paste your own DOIs first, or click Save example file again to save the example.';
+        $('message').textContent = examplePrompt('Save example file again to save the example');
         return;
       }
       armedSampleAction = '';
@@ -946,7 +959,7 @@
       const wasSample = sampleActive;
       if (wasSample && armedSampleAction !== 'copy-args') {
         armedSampleAction = 'copy-args';
-        $('args-message').textContent = 'Built-in example is loaded. Paste your own DOIs first, or click Copy example arguments again to copy the example arguments.';
+        $('args-message').textContent = examplePrompt('Copy example arguments again to copy the example arguments');
         return;
       }
       armedSampleAction = '';
