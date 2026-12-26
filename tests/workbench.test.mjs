@@ -97,7 +97,7 @@ describe("workbench: a live check", () => {
       sources: fixed.sources,
       claims: fixed.claims.map(({ source_id, verbatim_quote }) => ({ source_id, verbatim_quote })),
       timestamp_utc: fixed.timestamp_utc,
-      baseline_receipt_id: first.receipt_id,
+      baseline_receipt_id: first.selection_ref,
     });
     expect(mock.requests.at(-1).params.arguments).toEqual(fixed);
     expect(second.diff_vs_baseline).toEqual({ new: [], open: [], resolved: ["FABRICATED_QUOTE:claim-3"] });
@@ -108,9 +108,21 @@ describe("workbench: a live check", () => {
     const { page, mock } = bench();
     const email = await page.verifyEmailAuthSnapshot(emailInput());
     const before = mock.requests.length;
-    expect((await page.verifyClaimGrounding(claimInput({ baseline_receipt_id: email.receipt_id }))).field).toBe("baseline_receipt_id");
+    expect((await page.verifyClaimGrounding(claimInput({ baseline_receipt_id: email.selection_ref }))).field).toBe("baseline_receipt_id");
     expect((await page.verifyClaimGrounding(claimInput({ baseline_receipt_id: "r99" }))).field).toBe("baseline_receipt_id");
     expect(mock.requests.length).toBe(before);
+  });
+
+  test("a baseline selection from another workbench is refused even when both ledgers start at r1", async () => {
+    const { page } = bench();
+    const other = bench().page;
+    const local = await page.showSample("claims-draft");
+    const remote = await other.showSample("claims-draft");
+    expect(local.receipt_id).toBe("r1");
+    expect(remote.receipt_id).toBe("r1");
+    expect(local.selection_ref).not.toBe(remote.selection_ref);
+    const result = await page.verifyClaimGrounding(claimInput({ baseline_receipt_id: remote.selection_ref }));
+    expect(result.field).toBe("baseline_receipt_id");
   });
 });
 

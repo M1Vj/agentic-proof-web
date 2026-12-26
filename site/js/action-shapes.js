@@ -71,9 +71,9 @@ export class ActionShapes {
     if (withBaseline) {
       properties.baseline_receipt_id = {
         type: "string",
-        minLength: 2,
-        maxLength: 12,
-        description: "Optional. An earlier claim-grounding receipt ID on the page. The result then says which findings are new, still open or resolved.",
+        minLength: 4,
+        maxLength: 128,
+        description: "Optional. A page-minted selection_ref for an earlier claim-grounding receipt. The result then says which findings are new, still open or resolved.",
       };
     }
     return {
@@ -119,9 +119,9 @@ export class ActionShapes {
     if (withBaseline) {
       properties.baseline_receipt_id = {
         type: "string",
-        minLength: 2,
-        maxLength: 12,
-        description: "Optional. An earlier email-authentication receipt ID on the page, to compare with.",
+        minLength: 4,
+        maxLength: 128,
+        description: "Optional. A page-minted selection_ref for an earlier email-authentication receipt, to compare with.",
       };
     }
     return {

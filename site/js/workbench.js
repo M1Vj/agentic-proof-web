@@ -10,6 +10,14 @@ const HOSTNAME = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,6
 const DNS_NAME = /^(?=.{4,253}$)(_?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const SELECTOR = /^[a-z0-9]([a-z0-9._-]{0,61}[a-z0-9])?$/i;
 let WORKBENCH_SEQUENCE = 0;
+const WORKBENCH_NAMESPACE = (() => {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return `realm-${crypto.randomUUID()}`;
+  } catch {
+    // Fall through to a local entropy source in older or restricted realms.
+  }
+  return `realm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+})();
 
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
 
@@ -56,7 +64,7 @@ export class Workbench {
     this.version = 0;
     this.listeners = new Set();
     this.offered = null;
-    this.contextId = `page-${++WORKBENCH_SEQUENCE}`;
+    this.contextId = `${WORKBENCH_NAMESPACE}:page-${++WORKBENCH_SEQUENCE}`;
   }
 
   subscribe(listener) {
@@ -155,11 +163,11 @@ export class Workbench {
     return { ok: true };
   }
 
-  baselineIds(id, tool) {
-    if (id === undefined || id === null || id === "") return { ids: null };
-    const entry = this.entry(id);
-    if (!entry) return { error: refuse(`No receipt ${JSON.stringify(id)} is on the page to compare with.`, "baseline_receipt_id") };
-    if (entry.receipt.tool !== tool) return { error: refuse(`Receipt ${id} is a ${entry.receipt.tool} receipt, so it cannot be the baseline for ${tool}.`, "baseline_receipt_id") };
+  baselineIds(selectionRef, tool) {
+    if (selectionRef === undefined || selectionRef === null || selectionRef === "") return { ids: null };
+    const entry = this.ledger.find((item) => item.selection_ref === selectionRef);
+    if (!entry) return { error: refuse(`No receipt selection ${JSON.stringify(selectionRef)} is on this page to compare with.`, "baseline_receipt_id") };
+    if (entry.receipt.tool !== tool) return { error: refuse(`Receipt ${entry.id} is a ${entry.receipt.tool} receipt, so it cannot be the baseline for ${tool}.`, "baseline_receipt_id") };
     return { ids: entry.receipt.findings.map((finding) => finding.id) };
   }
 

@@ -45,7 +45,7 @@ class SiteActions {
         additionalProperties: false,
         required: ["selection_ref"],
         properties: {
-          selection_ref: { type: "string", minLength: 4, maxLength: 64, description: "A page-minted selection_ref from website_get_workbench_state, such as page-1:r3." },
+          selection_ref: { type: "string", minLength: 4, maxLength: 128, description: "A page-minted selection_ref from website_get_workbench_state, such as realm-…:page-1:r3." },
         },
       },
       execute: (args) => App.page.getReceipt(args.selection_ref),

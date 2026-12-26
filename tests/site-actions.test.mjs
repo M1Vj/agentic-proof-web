@@ -211,9 +211,12 @@ describe("site actions as agent tools", () => {
     const reopened = model.toolResults(2)[1];
     expect(reopened.status).toBe("succeeded");
     expect(reopened.result.receipt_id).toBe("r1");
-    expect(reopened.result.not_tested).toBeArray();
-    expect(reopened.result.not_tested.length).toBeGreaterThan(0);
-    expect(reopened.result.not_tested.every((item) => item.item && item.reason)).toBe(true);
+    expect(reopened.result.not_tested).toEqual([
+      { item: "robots.txt", reason: "check_robots_txt was not enabled." },
+      { item: "llms.txt", reason: "check_llms_txt was not enabled." },
+      { item: "Client-side JavaScript execution and hydrated DOM", reason: "Inspects static HTTP response HTML without executing browser JavaScript." },
+      { item: "Live form submission, CSRF, TLS certificate chain, and search indexing", reason: "Read-only HTTP preflight does not submit forms, inspect TLS certificates, or query Search Console." },
+    ]);
     expect(mock.requests).toHaveLength(0);
   });
 });
