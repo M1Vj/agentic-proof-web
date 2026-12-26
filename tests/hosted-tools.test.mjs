@@ -280,7 +280,10 @@ function bootBuilder(initialHash = "") {
         this.append(...nodes);
       },
       add(opt) { this.options.push(opt); if (!this.value) this.value = opt.value; },
-      click() { this.dispatch("click"); },
+      click() {
+        if (this.tagName === "BUTTON" || ["copy", "save", "copy-args", "mode-single", "mode-references", "reset"].includes(this.id)) this.focus();
+        this.dispatch("click");
+      },
       focus() { this.focused = true; activeElement = this; },
       remove() {},
     };
@@ -338,6 +341,7 @@ function bootBuilder(initialHash = "") {
   const downloads = [];
   let clipboardImpl = async () => {};
   const document = {
+    get activeElement() { return activeElement; },
     body: {
       append(el) {
         if (el.tagName === "A" && el.download) downloads.push({ filename: el.download, href: el.href });
@@ -1092,4 +1096,42 @@ test("full JSON and arguments clipboard writes serialize in call order", async (
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(app.byId.get("args-message").textContent).toContain("Copied arguments only");
   expect(app.byId.get("message").textContent).toBe("");
+});
+
+test("invalidated queued clipboard bytes never dispatch after edit and save", async () => {
+  const app = bootBuilder("#citepulse");
+  app.setField("input-title", "Draft title");
+  const full = app.byId.get("json").textContent;
+  const args = app.byId.get("args-json").textContent;
+  const starts = [];
+  let finish;
+  app.setClipboard(text => new Promise(resolve => {
+    starts.push(text);
+    finish = resolve;
+  }));
+  app.byId.get("copy").click();
+  app.byId.get("copy-args").click();
+  app.setField("input-title", "Edited after copy");
+  app.byId.get("save").click();
+  finish();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(starts).toEqual([full]);
+  expect(starts).not.toContain(args);
+});
+
+test("clipboard denial after dismissal does not reopen Form or steal focus", async () => {
+  const app = bootBuilder("#citepulse");
+  app.setField("input-title", "Draft title");
+  let deny;
+  app.setClipboard(() => new Promise((resolve, reject) => { deny = reject; }));
+  app.byId.get("copy-args").click();
+  app.byId.get("form-route").open = false;
+  app.byId.get("json").focus();
+  deny(new Error("Denied"));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(app.byId.get("form-route").open).toBe(false);
+  expect(app.getActiveElement()).toBe(app.byId.get("json"));
+  expect(app.byId.get("args-message").textContent).toContain("Clipboard unavailable");
 });

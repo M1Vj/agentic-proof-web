@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-LUV21LNVitpJUBD8ekmIWFJpzCqHQ/R6Ajm6eUxnYqs='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-F8kCs0oZMiWY5m6xePAiP/gYWCPUWzUq0egu7BBmbqg='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -602,6 +602,7 @@
     let payload = '';
     let argsPayload = '';
     let copySeq = 0;
+    let clipboardGeneration = 0;
     let armedSampleAction = '';
     let clipboardTail = null;
     let sampleActive = false;
@@ -688,6 +689,7 @@
       }
       drafts.set(view, values);
       copySeq++;
+      clipboardGeneration++;
       clipboardTail = null;
       armedSampleAction = '';
       const parsed = view === 'references' ? parseReferenceList(values.references) : undefined;
@@ -916,10 +918,11 @@
       show(view);
       $('message').textContent = 'Example loaded.';
     });
-    function writeClipboard(text) {
+    function writeClipboard(text, generation = clipboardGeneration) {
       let write;
       if (!clipboardTail) {
         try {
+          if (generation !== clipboardGeneration) throw new Error('Clipboard request invalidated');
           // Start the first write synchronously so callers can observe the
           // native clipboard request before the next queued write begins.
           const result = navigator.clipboard.writeText(text);
@@ -928,7 +931,10 @@
           write = Promise.reject(error);
         }
       } else {
-        write = clipboardTail.then(() => navigator.clipboard.writeText(text));
+        write = clipboardTail.then(() => {
+          if (generation !== clipboardGeneration) throw new Error('Clipboard request invalidated');
+          return navigator.clipboard.writeText(text);
+        });
       }
       const tail = write.catch(() => {});
       clipboardTail = tail;
@@ -957,8 +963,9 @@
       armedSampleAction = '';
       const requested = payload;
       const requestedView = view;
+      const requestedGeneration = clipboardGeneration;
       try {
-        writeClipboard(requested).then(() => {
+        writeClipboard(requested, requestedGeneration).then(() => {
           if (seq === copySeq && requested === payload && requestedView === view) {
           $('message').textContent = wasSample
             ? 'Copied example JSON. In ' + tasks[current].name + ' on Apify, switch Input to JSON and replace the whole input only if you want to test the sample.'
@@ -980,6 +987,8 @@
     $('save').addEventListener('click', () => {
       if (!payload) return;
       copySeq++;
+      clipboardGeneration++;
+      clipboardTail = null;
       $('args-message').textContent = '';
       const wasSample = sampleActive;
       if (wasSample && armedSampleAction !== 'save') {
@@ -1012,11 +1021,12 @@
       armedSampleAction = '';
       const requested = argsPayload;
       const requestedView = view;
+      const requestedGeneration = clipboardGeneration;
       const actor = tasks[current];
       const task = activeConfig();
       const formMeta = actor.apifyForm;
       try {
-        writeClipboard(requested).then(() => {
+        writeClipboard(requested, requestedGeneration).then(() => {
           if (seq === copySeq && requested === argsPayload && requestedView === view) {
           $('args-message').textContent = wasSample
             ? 'Copied example arguments. To test the sample in ' + actor.name + ' Form view, set ' + formMeta.toolField + ' to ' + task.tool + ' and replace everything in ' + formMeta.argsField + ' with the copied JSON.'
@@ -1024,17 +1034,23 @@
           }
         }, () => {
           if (seq !== copySeq || requested !== argsPayload || requestedView !== view) return;
-          $('form-route').open = true;
+          const ownsFocus = document.activeElement === $('copy-args');
+          if (ownsFocus) $('form-route').open = true;
           $('args-message').textContent = 'Clipboard unavailable. Copy the selected arguments JSON manually, or switch Input to JSON and save the full file.';
-          $('args-json').focus();
-          window.getSelection()?.selectAllChildren($('args-json'));
+          if (ownsFocus) {
+            $('args-json').focus();
+            window.getSelection()?.selectAllChildren($('args-json'));
+          }
         });
       } catch {
         if (seq !== copySeq || requested !== argsPayload || requestedView !== view) return;
-        $('form-route').open = true;
+        const ownsFocus = document.activeElement === $('copy-args');
+        if (ownsFocus) $('form-route').open = true;
         $('args-message').textContent = 'Clipboard unavailable. Copy the selected arguments JSON manually, or switch Input to JSON and save the full file.';
-        $('args-json').focus();
-        window.getSelection()?.selectAllChildren($('args-json'));
+        if (ownsFocus) {
+          $('args-json').focus();
+          window.getSelection()?.selectAllChildren($('args-json'));
+        }
       }
     });
     show(location.hash.slice(1));
