@@ -54,12 +54,13 @@ for(const width of [1120,800,375,360]){
   await page.click('#reset');
   assert.equal(await page.locator('#free-route').isVisible(),key==='proofgate');
   assert.equal(await page.locator('#ref-review').isVisible(),false);
-  assert.equal(await page.locator('#ticket-sample').isVisible(),false);
-  assert.equal(await page.textContent('#input-heading'),'Your Apify input');
+  let example=['citepulse','proofgate','edgarpulse','pkgguard','stacklens'].includes(key);
+  assert.equal(await page.locator('#ticket-sample').isVisible(),example);
+  assert.equal(await page.textContent('#input-heading'),example?'Example Apify input':'Your Apify input');
   if(key==='proofgate'){
-   await page.fill('#input-source','🌿 Open');await page.fill('#input-quote','Open');
-   assert.match(await page.textContent('#hint'),/Free local check.*offset 3 /);
-   assert.equal(await page.locator('#free-route a').getAttribute('href'),'../#workbench');
+   await page.fill('#input-source','🌿 Open');await page.fill('#input-quote','Open'); example=false;
+   assert.match(await page.locator('#hint').getByRole('status').textContent(),/Free local check.*offset 3 /);
+   assert.equal(await page.locator('#free-route a').getAttribute('href'),'../#free-checks');
   }
   const text=await page.textContent('#json');
   const meta=expectedForm[key];
@@ -76,11 +77,19 @@ for(const width of [1120,800,375,360]){
   await tabTo('listing');
   await tabTo('form-route-summary','Shift+Tab');
   await tabTo('save','Shift+Tab');
+  if(example){
+   await page.keyboard.press('Enter');
+   assert.match(await page.textContent('#message'),/Save example file again/);
+  }
   const [download]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('Enter')]);
   assert.equal(download.suggestedFilename(),key+'-input.json');
   assert.equal(fs.readFileSync(await download.path(),'utf8'),text);
   await download.delete();
   await tabTo('copy','Shift+Tab');
+  if(example){
+   await page.keyboard.press('Enter');
+   assert.match(await page.textContent('#message'),/Copy example JSON again/);
+  }
   await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('Clipboard unavailable'));
   assert.equal(await page.evaluate(()=>window.getSelection().toString()),text);
@@ -104,6 +113,10 @@ for(const width of [1120,800,375,360]){
   assert.equal(JSON.stringify({tool:meta.tool,arguments:JSON.parse(argsText)},null,2),text);
   await tabTo('args-json');
   await tabTo('copy-args');
+  if(example){
+   await page.keyboard.press('Enter');
+   assert.match(await page.textContent('#args-message'),/Copy example arguments again/);
+  }
   await page.keyboard.press('Enter');
   await page.waitForFunction(()=>document.querySelector('#args-message').textContent.includes('Clipboard unavailable'));
   assert.equal(await page.evaluate(()=>window.getSelection().toString()),argsText);
