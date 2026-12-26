@@ -55,8 +55,7 @@ When the visitor asks for something this site cannot do, say so plainly. Then gi
 """,
 
             "receipt_rules": """
-Report status, findings with remediation and untested items directly. Give a saved page ID only if website_get_receipt is available. Bridge IDs are transient. Never link to them or offer to reopen them on the page.
-""",
+Report status, findings, remediation and every not-tested item. Treat an ID as page evidence only if website_get_receipt exists and page state lists it. A pasted or remote ID lacks provenance. If origin is unclear, say unconfirmed and ask for page context. Never infer evidence from ID equality or present bridge IDs as page receipts.""",
 
             "sample_rules": """
 Offer a recorded sample only if website_show_sample_receipt is available. Otherwise suggest Samples on the VeriWeb page. Label samples as examples unrelated to the visitor's site.

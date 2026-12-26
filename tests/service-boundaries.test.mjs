@@ -30,9 +30,9 @@ test("the guide distinguishes the outbound page service, inbound facade and loop
 test("the router and both receipt specialists condition page retrieval on available actions", () => {
   for (const name of [network.findFrontMan(), "claim_and_citation_auditor", "web_and_email_release_auditor"]) {
     const { instructions } = network.getAgentSpec(name);
-    assert.match(instructions, /only if website_get_receipt is available/i, name);
-    assert.match(instructions, /transient.*never .*page/i, name);
-    assert.match(instructions, /report .*findings.*directly/i, name);
+    assert.match(instructions, /website_get_receipt exists.*page state lists it/i, name);
+    assert.match(instructions, /pasted or remote ID.*provenance/i, name);
+    assert.match(instructions, /every not-tested item/i, name);
   }
 });
 
@@ -42,4 +42,20 @@ test("the router and web specialist redirect sample requests when the action is 
     assert.match(instructions, /only if website_show_sample_receipt is available/i, name);
     assert.match(instructions, /otherwise.*VeriWeb page/i, name);
   }
+});
+
+
+test("identical receipt IDs in separate ledgers do not establish provenance", async () => {
+  const { Workbench } = await import("../site/js/workbench.js");
+  const page = new Workbench({ bridge: {}, consent: {} });
+  const bridge = new Workbench({ bridge: {}, consent: {} });
+  page.loadSample = id => readSiteJson("fixtures/" + id + ".json");
+  bridge.loadSample = page.loadSample;
+  const local = await page.showSample("claims-draft");
+  const remote = await bridge.showSample("claims-fixed");
+  assert.equal(local.receipt_id, "r1");
+  assert.equal(remote.receipt_id, "r1");
+  assert.equal(page.getReceipt("r1").status, "fail");
+  assert.equal(bridge.getReceipt("r1").status, "pass");
+  assert.notEqual(page.getReceipt("r1").hash_verified, undefined);
 });
