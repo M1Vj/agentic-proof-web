@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-ZNN6SvlUaU4ykGaQQkB/OWXvXFjhDYFcsP9VquUE++M='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-LUV21LNVitpJUBD8ekmIWFJpzCqHQ/R6Ajm6eUxnYqs='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -603,7 +603,7 @@
     let argsPayload = '';
     let copySeq = 0;
     let armedSampleAction = '';
-    let clipboardTail = Promise.resolve();
+    let clipboardTail = null;
     let sampleActive = false;
     let lastRefNotice = '';
     function activeConfig() {
@@ -688,6 +688,7 @@
       }
       drafts.set(view, values);
       copySeq++;
+      clipboardTail = null;
       armedSampleAction = '';
       const parsed = view === 'references' ? parseReferenceList(values.references) : undefined;
       const args = task.build(values, error, parsed);
@@ -916,8 +917,30 @@
       $('message').textContent = 'Example loaded.';
     });
     function writeClipboard(text) {
-      const write = clipboardTail.then(() => navigator.clipboard.writeText(text));
-      clipboardTail = write.catch(() => {});
+      let write;
+      if (!clipboardTail) {
+        try {
+          // Start the first write synchronously so callers can observe the
+          // native clipboard request before the next queued write begins.
+          const result = navigator.clipboard.writeText(text);
+          write = result && typeof result.then === 'function' ? result : Promise.resolve(result);
+        } catch (error) {
+          write = Promise.reject(error);
+        }
+      } else {
+        write = clipboardTail.then(() => navigator.clipboard.writeText(text));
+      }
+      const tail = write.catch(() => {});
+      clipboardTail = tail;
+      let settled = false;
+      const release = () => {
+        settled = true;
+        if (clipboardTail === tail) clipboardTail = null;
+      };
+      write.then(release, release);
+      Promise.resolve().then(() => {
+        if (settled && clipboardTail === tail) clipboardTail = null;
+      });
       return write;
     }
 
@@ -935,12 +958,18 @@
       const requested = payload;
       const requestedView = view;
       try {
-        await writeClipboard(requested);
-        if (seq === copySeq && requested === payload && requestedView === view) {
+        writeClipboard(requested).then(() => {
+          if (seq === copySeq && requested === payload && requestedView === view) {
           $('message').textContent = wasSample
             ? 'Copied example JSON. In ' + tasks[current].name + ' on Apify, switch Input to JSON and replace the whole input only if you want to test the sample.'
             : 'Copied full JSON. In ' + tasks[current].name + ' on Apify, switch Input to JSON and replace the whole input.';
-        }
+          }
+        }, () => {
+          if (seq !== copySeq || requested !== payload || requestedView !== view) return;
+          $('message').textContent = 'Clipboard unavailable. Copy the selected JSON manually or save the file.';
+          $('json').focus();
+          window.getSelection()?.selectAllChildren($('json'));
+        });
       } catch {
         if (seq !== copySeq || requested !== payload || requestedView !== view) return;
         $('message').textContent = 'Clipboard unavailable. Copy the selected JSON manually or save the file.';
@@ -987,12 +1016,19 @@
       const task = activeConfig();
       const formMeta = actor.apifyForm;
       try {
-        await writeClipboard(requested);
-        if (seq === copySeq && requested === argsPayload && requestedView === view) {
+        writeClipboard(requested).then(() => {
+          if (seq === copySeq && requested === argsPayload && requestedView === view) {
           $('args-message').textContent = wasSample
             ? 'Copied example arguments. To test the sample in ' + actor.name + ' Form view, set ' + formMeta.toolField + ' to ' + task.tool + ' and replace everything in ' + formMeta.argsField + ' with the copied JSON.'
             : 'Copied arguments only. In ' + actor.name + ' Form view, set ' + formMeta.toolField + ' to ' + task.tool + ' and replace everything in ' + formMeta.argsField + ' with the copied JSON.';
-        }
+          }
+        }, () => {
+          if (seq !== copySeq || requested !== argsPayload || requestedView !== view) return;
+          $('form-route').open = true;
+          $('args-message').textContent = 'Clipboard unavailable. Copy the selected arguments JSON manually, or switch Input to JSON and save the full file.';
+          $('args-json').focus();
+          window.getSelection()?.selectAllChildren($('args-json'));
+        });
       } catch {
         if (seq !== copySeq || requested !== argsPayload || requestedView !== view) return;
         $('form-route').open = true;
