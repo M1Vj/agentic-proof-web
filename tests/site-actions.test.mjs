@@ -203,7 +203,10 @@ describe("site actions as agent tools", () => {
     const ctx = context(loaded, await registry(), model);
     await runAgent(ctx, ctx.frontMan, "Show a sample.", null, []);
     expect(model.toolResults(1)[0].status).toBe("succeeded");
-    expect(JSON.stringify(model.toolResults(2)[1])).toContain("not_tested");
+    const reopened = model.toolResults(2)[1];
+    expect(reopened.status).toBe("succeeded");
+    expect(reopened.result.receipt_id).toBe("r1");
+    expect(reopened.result.not_tested).toBeArray();
     expect(mock.requests).toHaveLength(0);
   });
 });
@@ -253,6 +256,26 @@ describe("actions shared with other sites through the bridge", () => {
     expect(shared.find((action) => action.name === "verify_claim_grounding").description).toContain(new URL(PROOFGATE.origin).host);
   });
 
+  test("the bridge refuses page-only tools even when the page lists them", async () => {
+    const loaded = await load();
+    const actions = new ActionRegistry();
+    await registerBridgeActions({ register: actions.register.bind(actions, SCOPE) });
+    const model = new ScriptedModel([
+      { tool: "website_get_receipt", arguments: { receipt_id: "r1" } },
+      { tool: "website_show_sample_receipt", arguments: { sample_id: "web-release" } },
+      { text: "Open the VeriWeb page for samples." },
+    ]);
+    const ctx = { ...context(loaded, actions, model), isTop: false };
+    await runAgent(ctx, ctx.frontMan, "Reopen r1 and show a sample.", null, []);
+    expect(model.toolNames(0).filter(name => name.startsWith("website_")).sort()).toEqual([
+      "website_get_workbench_state", "website_verify_claim_grounding", "website_verify_email_auth",
+    ]);
+    expect(toolTexts(model, 2)).toEqual([
+      "Error: unknown tool 'website_get_receipt'",
+      "Error: unknown tool 'website_show_sample_receipt'",
+    ]);
+  });
+
   test("a shared check contacts this publisher's verification service and no other origin", async () => {
     const mock = new MockMcp();
     const seen = [];
@@ -268,6 +291,10 @@ describe("actions shared with other sites through the bridge", () => {
       const result = await action.execute(AGENT_ARGS);
       expect(result.ok).toBe(true);
       expect(result.hash_verified).toBe(true);
+      expect(result.receipt_id).toBe("r1");
+      expect(result.findings.some(finding => finding.id === "FABRICATED_QUOTE:claim-3")).toBe(true);
+      const state = definitions.find(item => item.name === "get_workbench_state");
+      expect(state.execute().receipts_on_page).toEqual([]);
       expect(new Set(seen)).toEqual(new Set([PROOFGATE.origin]));
       for (const request of mock.requests) expect(request.headers.authorization).toBeUndefined();
     } finally {

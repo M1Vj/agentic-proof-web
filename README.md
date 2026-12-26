@@ -76,22 +76,25 @@ but never writes it.
 
 ## The network
 
-| Agent | Job | Uses |
+| Agent | Job | Instructions on this page |
 | --- | --- | --- |
 | `verification_orchestrator` (front) | Routes the request and reports the receipt | the three specialists, one partner site |
 | `claim_and_citation_auditor` | Quotes against supplied sources | `website_verify_claim_grounding`, `website_get_receipt` |
 | `web_and_email_release_auditor` | Email authentication from pasted records; samples for the paid web checks | `website_verify_email_auth`, `website_show_sample_receipt` |
-| `supply_chain_and_filing_auditor` | Package and filing diligence | the page state only: no server is connected, and it says so |
+| `supply_chain_and_filing_auditor` | Package and filing diligence | Read the page state and report that no package or filing check ran |
 
 The source is [`site/veriweb_verification.hocon`](site/veriweb_verification.hocon). The
 build resolves it to [`site/veriweb_verification.network.json`](site/veriweb_verification.network.json),
 which is what browsers load.
 
-The checks come from [ProofGate MCP](https://github.com/M1Vj/proofgate-mcp). Its hosted
-endpoint runs `verify_claim_grounding` and snapshot-mode `verify_email_auth` free; the
-rest are paid per call. The servers planned for citations, tech stacks, packages and
-filings are not deployed, so the third specialist has nothing to call. It reads the page
-state and reports that.
+The table describes each agent’s instructions. The runtime offers the same page
+actions to all four agents. The assistant cannot call CitePulse, StackLens, PkgGuard
+or EdgarPulse. The [local builders](https://m1vj.github.io/agentic-proof-web/tools/)
+can prepare inputs for those services and link to their separate Apify listings.
+
+The [manifest](site/agent-manifest.json) lists an outbound service,
+[ProofGate MCP](https://github.com/M1Vj/proofgate-mcp), for the quote and email
+actions. It marks the inbound agent MCP facade as unavailable on this static site.
 
 ## Trust boundary
 
@@ -153,11 +156,15 @@ check mode, its partner checker and the tests below are the conformance evidence
 | --- | --- |
 | Publish a HOCON network and a manifest from a static HTTPS host | `site/`, `tests/conformance.test.mjs` |
 | Load and run it in a browser; show the user-selected BYOK path | `site/site.js` mounts the runtime; `tests/isolation.test.mjs` drives the real engine |
-| Call an internal agent and a grounded capability | `tests/site-actions.test.mjs` (site actions), `tests/native-mcp.test.mjs` (MCP descriptor) |
+| Call an internal agent and a grounded capability | `tests/site-actions.test.mjs` exercises the configured network with a mock ProofGate service |
 | After approval, load an exact named network from a second origin | `tests/isolation.test.mjs` |
 | The second site never gets the key and cannot change the router | `tests/isolation.test.mjs` |
 | Private context is absent at the peer unless a field is named | `tests/isolation.test.mjs` |
 | Stop an invalid network, a cycle, an over-budget request and a denied origin | `tests/isolation.test.mjs` |
+
+Separately, `tests/native-mcp.test.mjs` exercises the reference runtime with a
+synthetic network and a loopback MCP server. That fixture puts a direct MCP
+descriptor in its network. VeriWeb’s configured network has no such descriptor.
 
 The site offers no keyless default model. Section 4 allows that when BYOK is offered, and
 a missing key stops the model call with a setup message. The workbench is the keyless path.
@@ -194,10 +201,10 @@ To re-record only the local CLI samples, use `bun run record --skip-hosted --pro
 ## Deploy
 
 **GitHub Pages.** `.github/workflows/pages.yml` builds, tests and publishes `site/`. In
-the repository settings, set Pages to deploy from GitHub Actions. Pages already sends
-`Access-Control-Allow-Origin: *` on every file, which the public agent files need. It
-cannot set the worker's Content-Security-Policy header; this site ships no coded tools, so
-that worker never starts.
+the repository settings, set Pages to deploy from GitHub Actions. Check that the public
+agent files are served with `Access-Control-Allow-Origin: *`. Pages cannot set the
+worker's Content-Security-Policy header. This site ships no coded tools, so that worker
+never starts.
 
 **Cloudflare Pages.** No build command, output directory `site`. `site/_headers` sets
 CORS on the public agent files and the policy on the worker.
@@ -216,14 +223,13 @@ service, and each tool description says so.
 
 ## Known limits
 
-- The companion servers (StackLens, CitePulse, PkgGuard, EdgarPulse) are published as open-source
-  repositories under `M1Vj/*` and are not yet deployed as live endpoints for this page; the page and
-  agents label them accordingly.
 - Paid checks do not run from this page. It shows recorded receipts and points to the
   hosted listing.
-- The network reaches ProofGate through site actions rather than a direct MCP descriptor so every
-  request passes through the in-page consent gate, secret-leak guard, receipt ledger, and local
-  SHA-256 verification. (`tests/native-mcp.test.mjs` also verifies the direct MCP descriptor path.)
+- The page’s ProofGate actions check consent, guard against key leakage, and verify
+  receipt and input hashes locally before adding results to the page ledger.
+  The calling site asks for consent before contacting the bridge. Each bridge call
+  uses a fresh workbench, so its receipt ID cannot reopen a result on the page.
+  Receipt lookup and recorded samples are available on the page only.
 - Claim grounding finds exact wording. It does not judge truth or paraphrase.
 - The partner site is someone else's. Run `bun run check:partner` before publishing.
 
