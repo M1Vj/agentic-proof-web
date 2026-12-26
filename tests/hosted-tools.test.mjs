@@ -279,7 +279,7 @@ function bootBuilder(initialHash = "") {
         this.children = [];
         this.append(...nodes);
       },
-      add(opt) { this.options.push(opt); },
+      add(opt) { this.options.push(opt); if (!this.value) this.value = opt.value; },
       click() { this.dispatch("click"); },
       focus() { this.focused = true; activeElement = this; },
       remove() {},
@@ -645,8 +645,10 @@ test("references review avoids noisy per-keystroke live count, guards sample exp
   expect(app.byId.get("save-label").textContent).toBe("Save file");
   expect(app.byId.get("field-notice").textContent).toBe("");
   expect(app.byId.get("message").textContent).toBe("");
-  // ProofGate single-click save works immediately (sample guard did not leak).
+  // ProofGate defaults remain examples after the task switch.
   const beforeProofgateSave = app.downloads.length;
+  app.byId.get("save").click();
+  expect(app.downloads).toHaveLength(beforeProofgateSave);
   app.byId.get("save").click();
   expect(app.downloads).toHaveLength(beforeProofgateSave + 1);
   expect(app.downloads.at(-1)?.filename).toBe("proofgate-input.json");
@@ -766,7 +768,7 @@ test("every task maps exact Apify Form labels/tools, guides JSON mode, and round
     expect(fullParsed).toEqual({ tool, arguments: argsParsed });
 
     // Example exports require a second click on the same action.
-    if (hash !== "citepulse" && hash !== "proofgate") {
+    if (true) {
       app.byId.get("copy-args").click();
       expect(copied).toEqual([]);
     }
@@ -1040,3 +1042,27 @@ for (const [name, field, edit, args] of [
     expect(app.downloads[0].filename).toBe(name + "-input.json");
   });
 }
+
+
+test("single DOI and ProofGate defaults are examples, while semantic edits remain guarded", () => {
+  for (const hash of ["citepulse", "proofgate"]) {
+    const app = bootBuilder("#" + hash);
+    const heading = app.byId.get("input-heading");
+    expect(heading.textContent).toBe("Example Apify input");
+    expect(app.byId.get("ticket-sample").hidden).toBe(false);
+    const before = app.downloads.length;
+    app.byId.get("save").click();
+    expect(app.downloads).toHaveLength(before);
+    app.byId.get("save").click();
+    expect(app.downloads).toHaveLength(before + 1);
+    if (hash === "citepulse") {
+      app.setField("input-doi", "  " + tasks.citepulse.fields[0].example + "  ");
+    } else {
+      app.setField("input-source", tasks.proofgate.fields[0].example + " ");
+    }
+    expect(app.byId.get("input-heading").textContent).toBe("Example Apify input");
+    app.setField(hash === "citepulse" ? "input-title" : "input-quote", "edited");
+    expect(app.byId.get("input-heading").textContent).toBe("Your Apify input");
+    expect(app.byId.get("ticket-sample").hidden).toBe(true);
+  }
+});

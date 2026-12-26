@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-/yXbUIWPV/sx3uKSIcCBidBK8tyzhozbDDcY/LKwxCw='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-4QoJ0Q6n8nJCdCNPHbZhpYo1xeWii/CRnG5AC14zdCg='; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Prepare Apify Actor input for citation checks, quote matching, SEC filings, package licenses and page metadata. Preview the JSON and event price before you run.">
@@ -631,10 +631,21 @@
         );
       }
     }
-    function isExample(task, values) {
-      if (view === 'references') return values.references.trim() === task.fields[0].example.trim();
-      return ['edgarpulse', 'pkgguard', 'stacklens'].includes(view) &&
-        task.fields.every(field => values[field.key] === field.example);
+    function isExample(task, values, args, parsed, errors) {
+      if (errors.size) return false;
+      const defaults = Object.fromEntries(task.fields.map(field => [field.key, field.example]));
+      let expected;
+      try {
+        if (view === 'references') {
+          const sample = task.fields[0].example;
+          expected = task.build({references: sample}, () => {}, parseReferenceList(sample));
+        } else {
+          expected = task.build(defaults, () => {});
+        }
+      } catch {
+        return false;
+      }
+      return JSON.stringify(args) === JSON.stringify(expected);
     }
     function examplePrompt(action) {
       const edit = view === 'references' ? 'Paste your own DOIs' : 'Enter your own data';
@@ -677,9 +688,9 @@
       drafts.set(view, values);
       copySeq++;
       armedSampleAction = '';
-      sampleActive = isExample(task, values);
       const parsed = view === 'references' ? parseReferenceList(values.references) : undefined;
       const args = task.build(values, error, parsed);
+      sampleActive = isExample(task, values, args, parsed, errors);
       for (const [key, input] of controls) {
         input.setAttribute('aria-invalid', String(errors.has(key)));
         const warning = $('error-' + key);

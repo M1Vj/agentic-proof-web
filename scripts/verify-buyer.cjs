@@ -54,7 +54,7 @@ for(const width of [1120,800,375,360]){
   await page.click('#reset');
   assert.equal(await page.locator('#free-route').isVisible(),key==='proofgate');
   assert.equal(await page.locator('#ref-review').isVisible(),false);
-  const example=['edgarpulse','pkgguard','stacklens'].includes(key);
+  const example=['citepulse','proofgate','edgarpulse','pkgguard','stacklens'].includes(key);
   assert.equal(await page.locator('#ticket-sample').isVisible(),example);
   assert.equal(await page.textContent('#input-heading'),example?'Example Apify input':'Your Apify input');
   if(key==='proofgate'){
